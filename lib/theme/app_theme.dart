@@ -134,6 +134,34 @@ class AppTheme {
           color: LullabyColors.tertiary,
         ),
       ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: LullabyColors.surface,
+        indicatorColor: LullabyColors.primaryFixed.withValues(alpha: 0.6),
+        surfaceTintColor: Colors.transparent,
+        elevation: 3,
+        shadowColor: const Color(0xFF2A3633).withValues(alpha: 0.12),
+        height: 68,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return GoogleFonts.plusJakartaSans(
+            fontSize: 11,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+            color: isSelected
+                ? LullabyColors.primary
+                : LullabyColors.onSurfaceVariant,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final isSelected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: isSelected
+                ? LullabyColors.primary
+                : LullabyColors.onSurfaceVariant,
+          );
+        }),
+      ),
     );
   }
 }

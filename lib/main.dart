@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
+import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_header.dart';
 import 'screens/live_cam_screen.dart';
@@ -31,11 +33,13 @@ class LullabyCareApp extends StatelessWidget {
       theme: AppTheme.theme,
       builder: (context, child) {
         final mq = MediaQuery.of(context);
-        return MediaQuery(
-          data: mq.copyWith(
-            textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.25),
+        return AdaptiveToolbarHost(
+          child: MediaQuery(
+            data: mq.copyWith(
+              textScaler: mq.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.25),
+            ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
       home: const MainNavigationShell(),
@@ -72,119 +76,93 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       const MotionAlarmScreen(),
     ];
 
-    return Scaffold(
+    return AdaptiveScaffold(
       backgroundColor: LullabyColors.surface,
-      appBar: const AppHeader(),
-      body: IndexedStack(
-        index: _currentIndex,
-        children: screens,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Column(
+          children: [
+            const AppHeader(),
+            Expanded(
+              child: IndexedStack(
+                index: _currentIndex,
+                children: screens,
+              ),
+            ),
+          ],
+        ),
       ),
-      bottomNavigationBar: _buildBottomNav(context),
-    );
-  }
-
-  Widget _buildBottomNav(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom;
-
-    return Container(
-      padding: EdgeInsets.only(
-        top: 6,
-        bottom: bottomPadding > 0 ? bottomPadding : 8,
-        left: 4,
-        right: 4,
-      ),
-      decoration: BoxDecoration(
-        color: LullabyColors.surface.withValues(alpha: 0.95),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.07),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
+      bottomNavigationBar: AdaptiveBottomNavigationBar(
+        selectedIndex: _currentIndex,
+        onTap: _onTabSelected,
+        selectedItemColor: LullabyColors.primary,
+        unselectedItemColor: LullabyColors.onSurfaceVariant,
+        useNativeBottomBar: true,
+        items: [
+          AdaptiveNavigationDestination(
+            icon: PlatformInfo.isIOS26OrHigher()
+                ? 'video'
+                : Icons.videocam_outlined,
+            selectedIcon: PlatformInfo.isIOS26OrHigher()
+                ? 'video.fill'
+                : Icons.videocam_rounded,
+            label: 'Live Cam',
+          ),
+          AdaptiveNavigationDestination(
+            icon: PlatformInfo.isIOS26OrHigher()
+                ? 'thermometer.medium'
+                : Icons.thermostat_outlined,
+            selectedIcon: PlatformInfo.isIOS26OrHigher()
+                ? 'thermometer.medium'
+                : Icons.thermostat_rounded,
+            label: 'Vitals',
+          ),
+          AdaptiveNavigationDestination(
+            icon: PlatformInfo.isIOS26OrHigher()
+                ? 'clock.arrow.circlepath'
+                : Icons.history_rounded,
+            selectedIcon: PlatformInfo.isIOS26OrHigher()
+                ? 'clock.fill'
+                : Icons.history_rounded,
+            label: 'Timeline',
+          ),
+          AdaptiveNavigationDestination(
+            icon: PlatformInfo.isIOS26OrHigher()
+                ? 'bell.badge'
+                : Icons.notifications_active_outlined,
+            selectedIcon: PlatformInfo.isIOS26OrHigher()
+                ? 'bell.badge.fill'
+                : Icons.notifications_active_rounded,
+            label: 'Motion Alarm',
           ),
         ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _buildNavItem(
-              index: 0,
-              icon: Icons.videocam_outlined,
-              activeIcon: Icons.videocam_rounded,
+        cupertinoTabBar: CupertinoTabBar(
+          currentIndex: _currentIndex,
+          onTap: _onTabSelected,
+          activeColor: LullabyColors.primary,
+          inactiveColor: LullabyColors.onSurfaceVariant,
+          backgroundColor: LullabyColors.surface.withValues(alpha: 0.95),
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.videocam_outlined),
+              activeIcon: Icon(Icons.videocam_rounded),
               label: 'Live Cam',
             ),
-          ),
-          Expanded(
-            child: _buildNavItem(
-              index: 1,
-              icon: Icons.thermostat_outlined,
-              activeIcon: Icons.thermostat_rounded,
+            BottomNavigationBarItem(
+              icon: Icon(Icons.thermostat_outlined),
+              activeIcon: Icon(Icons.thermostat_rounded),
               label: 'Vitals',
             ),
-          ),
-          Expanded(
-            child: _buildNavItem(
-              index: 2,
-              icon: Icons.history_rounded,
-              activeIcon: Icons.history_rounded,
+            BottomNavigationBarItem(
+              icon: Icon(Icons.history_rounded),
+              activeIcon: Icon(Icons.history_rounded),
               label: 'Timeline',
             ),
-          ),
-          Expanded(
-            child: _buildNavItem(
-              index: 3,
-              icon: Icons.notifications_active_outlined,
-              activeIcon: Icons.notifications_active_rounded,
+            BottomNavigationBarItem(
+              icon: Icon(Icons.notifications_active_outlined),
+              activeIcon: Icon(Icons.notifications_active_rounded),
               label: 'Motion Alarm',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required int index,
-    required IconData icon,
-    required IconData activeIcon,
-    required String label,
-  }) {
-    final isSelected = _currentIndex == index;
-
-    return InkWell(
-      onTap: () => _onTabSelected(index),
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? LullabyColors.primaryFixed.withValues(alpha: 0.5)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSelected ? activeIcon : icon,
-              size: 22,
-              color: isSelected
-                  ? LullabyColors.primary
-                  : LullabyColors.onSurfaceVariant,
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected
-                      ? LullabyColors.primary
-                      : LullabyColors.onSurfaceVariant,
-                ),
-              ),
             ),
           ],
         ),

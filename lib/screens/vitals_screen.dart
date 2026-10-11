@@ -543,25 +543,27 @@ class _VitalsScreenState extends State<VitalsScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '24-Hour Thermal Arc',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: LullabyColors.onSurface,
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '24-Hour Thermal Arc',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: LullabyColors.onSurface,
+                      ),
                     ),
-                  ),
-                  Text(
-                    'Interactive diurnal curve with safe zone',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: LullabyColors.onSurfaceVariant,
+                    Text(
+                      'Interactive diurnal curve with safe zone',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: LullabyColors.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

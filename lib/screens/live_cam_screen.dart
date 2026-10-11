@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/custom_sparkline.dart';
@@ -471,7 +472,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
-                  width: MediaQuery.of(context).size.width - 56,
+                  width: math.max(0.0, MediaQuery.of(context).size.width - 56),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -986,7 +987,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                     ),
                     // Active needle pin
                     Positioned(
-                      left: (w * 0.50 - 5).clamp(0.0, w - 10),
+                      left: w > 10 ? (w * 0.50 - 5).clamp(0.0, w - 10) : 0.0,
                       top: 1,
                       child: Container(
                         width: 10,

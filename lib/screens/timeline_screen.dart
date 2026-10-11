@@ -233,21 +233,23 @@ class _TimelineScreenState extends State<TimelineScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: LullabyColors.primaryFixed.withValues(alpha: 0.6),
-                      shape: BoxShape.circle,
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: LullabyColors.primaryFixed.withValues(alpha: 0.6),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.videocam_rounded,
+                          color: LullabyColors.primary, size: 19),
                     ),
-                    child: const Icon(Icons.videocam_rounded,
-                        color: LullabyColors.primary, size: 19),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
@@ -286,10 +288,12 @@ class _TimelineScreenState extends State<TimelineScreen> {
                           color: LullabyColors.tertiary,
                         ),
                       ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
+            ),
               Row(
                 children: [
                   IconButton(

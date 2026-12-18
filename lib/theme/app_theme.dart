@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -55,24 +56,64 @@ class LullabyColors {
 }
 
 class AppTheme {
+  static CupertinoThemeData get cupertinoTheme {
+    return CupertinoThemeData(
+      brightness: Brightness.light,
+      primaryColor: LullabyColors.primary,
+      primaryContrastingColor: LullabyColors.onPrimary,
+      scaffoldBackgroundColor: LullabyColors.surface,
+      barBackgroundColor: LullabyColors.surface.withValues(alpha: 0.92),
+      textTheme: CupertinoTextThemeData(
+        primaryColor: LullabyColors.primary,
+        textStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 15,
+          color: LullabyColors.onSurface,
+        ),
+        navTitleTextStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: LullabyColors.onSurface,
+        ),
+        navLargeTitleTextStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 28,
+          fontWeight: FontWeight.w700,
+          color: LullabyColors.onSurface,
+        ),
+      ),
+    );
+  }
+
   static ThemeData get theme {
     final baseTextTheme = GoogleFonts.plusJakartaSansTextTheme();
 
     return ThemeData(
       useMaterial3: true,
+      brightness: Brightness.light,
       scaffoldBackgroundColor: LullabyColors.surface,
       colorScheme: const ColorScheme(
         brightness: Brightness.light,
         primary: LullabyColors.primary,
         onPrimary: LullabyColors.onPrimary,
+        primaryFixed: LullabyColors.primaryFixed,
+        primaryFixedDim: LullabyColors.primaryFixedDim,
+        onPrimaryFixed: LullabyColors.onPrimaryFixed,
+        onPrimaryFixedVariant: LullabyColors.onPrimaryFixedVariant,
         primaryContainer: LullabyColors.primaryContainer,
         onPrimaryContainer: LullabyColors.onPrimaryContainer,
         secondary: LullabyColors.secondary,
         onSecondary: LullabyColors.onSecondary,
+        secondaryFixed: LullabyColors.secondaryFixed,
+        secondaryFixedDim: LullabyColors.secondaryFixedDim,
+        onSecondaryFixed: LullabyColors.onSecondaryFixed,
+        onSecondaryFixedVariant: LullabyColors.onSecondaryFixedVariant,
         secondaryContainer: LullabyColors.secondaryContainer,
         onSecondaryContainer: LullabyColors.onSecondaryContainer,
         tertiary: LullabyColors.tertiary,
         onTertiary: LullabyColors.onTertiary,
+        tertiaryFixed: LullabyColors.tertiaryFixed,
+        tertiaryFixedDim: LullabyColors.tertiaryFixedDim,
+        onTertiaryFixed: LullabyColors.onTertiaryFixed,
+        onTertiaryFixedVariant: LullabyColors.onTertiaryFixedVariant,
         tertiaryContainer: LullabyColors.tertiaryContainer,
         onTertiaryContainer: LullabyColors.onTertiaryContainer,
         error: LullabyColors.error,
@@ -80,10 +121,30 @@ class AppTheme {
         errorContainer: LullabyColors.errorContainer,
         onErrorContainer: LullabyColors.onErrorContainer,
         surface: LullabyColors.surface,
+        surfaceDim: LullabyColors.surfaceDim,
+        surfaceContainerLowest: LullabyColors.surfaceContainerLowest,
+        surfaceContainerLow: LullabyColors.surfaceContainerLow,
+        surfaceContainer: LullabyColors.surfaceContainer,
+        surfaceContainerHigh: LullabyColors.surfaceContainerHigh,
+        surfaceContainerHighest: LullabyColors.surfaceContainerHighest,
         onSurface: LullabyColors.onSurface,
         onSurfaceVariant: LullabyColors.onSurfaceVariant,
         outline: LullabyColors.outline,
         outlineVariant: LullabyColors.outlineVariant,
+        inverseSurface: LullabyColors.inverseSurface,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: LullabyColors.surface.withValues(alpha: 0.94),
+        foregroundColor: LullabyColors.onSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.plusJakartaSans(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+          color: LullabyColors.onSurface,
+        ),
       ),
       textTheme: baseTextTheme.copyWith(
         headlineLarge: GoogleFonts.plusJakartaSans(

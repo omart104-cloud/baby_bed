@@ -1,19 +1,27 @@
 import 'dart:async';
-import 'dart:math' as math;
+import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
 import '../widgets/custom_sparkline.dart';
+import '../widgets/responsive_layout.dart';
+
+const String _kLiveCamImageUrl =
+    'https://lh3.googleusercontent.com/aida-public/AB6AXuC2GbM_7Hta4lTF_7ADSnOXu_7V2cGBSHHzcKWqN_hmbCOwaxYaQFxk1nJWECHqLaK8jMdYfFocTJV1H9nRD4gw-NHnFxdmQdbRXwNWRycQk4mRh1SYFa-ZtPml4nCPP-29hPWaEoiZw9gIWWG1ZGDxnyZRzNn9ZK4cfMO1WzxWw6vCQdp-a7jSX2WEDwmGXXApX7zHV6cqeNYld3G_997zs6RMq2436Pt7i_UhuXcGEvBpGzFg84Y';
 
 class LiveCamScreen extends StatefulWidget {
-  final VoidCallback? onNavigateToAlarms;
+  const LiveCamScreen({
+    super.key,
+    this.onNavigateToAlarms,
+    this.nightVisionEnabled = true,
+  });
 
-  const LiveCamScreen({super.key, this.onNavigateToAlarms});
+  final VoidCallback? onNavigateToAlarms;
+  final bool nightVisionEnabled;
 
   @override
-  State<LiveCamScreen> createState() => _LiveCamScreenState();
+  State<LiveCamScreen> createState() => LiveCamScreenState();
 }
 
-class _LiveCamScreenState extends State<LiveCamScreen>
+class LiveCamScreenState extends State<LiveCamScreen>
     with SingleTickerProviderStateMixin {
   bool _isSpeaking = false;
   double _zoomScale = 1.0;
@@ -47,61 +55,35 @@ class _LiveCamScreenState extends State<LiveCamScreen>
     super.dispose();
   }
 
-  void _triggerSnapshot() {
+  void triggerSnapshot() {
     _snapshotToastTimer?.cancel();
-    setState(() {
-      _showSnapshotToast = true;
-    });
+    setState(() => _showSnapshotToast = true);
     _snapshotToastTimer = Timer(const Duration(milliseconds: 2200), () {
       if (mounted) {
-        setState(() {
-          _showSnapshotToast = false;
-        });
+        setState(() => _showSnapshotToast = false);
       }
     });
   }
 
-  void _toggleZoom() {
+  void toggleZoom() {
     setState(() {
       _zoomScale = _zoomScale == 1.0 ? 1.75 : 1.0;
     });
   }
 
-  void _openFullscreen(BuildContext context) {
+  void openFullscreen() {
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          body: Stack(
-            children: [
-              Center(
-                child: InteractiveViewer(
-                  child: Image.network(
-                    'https://lh3.googleusercontent.com/aida-public/AB6AXuC2GbM_7Hta4lTF_7ADSnOXu_7V2cGBSHHzcKWqN_hmbCOwaxYaQFxk1nJWECHqLaK8jMdYfFocTJV1H9nRD4gw-NHnFxdmQdbRXwNWRycQk4mRh1SYFa-ZtPml4nCPP-29hPWaEoiZw9gIWWG1ZGDxnyZRzNn9ZK4cfMO1WzxWw6vCQdp-a7jSX2WEDwmGXXApX7zHV6cqeNYld3G_997zs6RMq2436Pt7i_UhuXcGEvBpGzFg84Y',
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) => Container(
-                      color: LullabyColors.inverseSurface,
-                      child: const Center(
-                        child: Icon(Icons.videocam_off, color: Colors.white, size: 64),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 48,
-                left: 16,
-                child: IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.black54,
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-            ],
-          ),
+      MaterialPageRoute<void>(
+        builder: (_) => FullscreenCamScreen(
+          initialZoom: _zoomScale,
+          onSnapshot: () {
+            triggerSnapshot();
+            AdaptiveSnackBar.show(
+              context,
+              message: 'Photo saved to Memory Book',
+              type: AdaptiveSnackBarType.success,
+            );
+          },
         ),
       ),
     );
@@ -109,551 +91,773 @@ class _LiveCamScreenState extends State<LiveCamScreen>
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return ResponsiveScrollBody(
       children: [
-        // Live Cam Feed Card
-        _buildLiveVideoCard(context),
+        _LiveVideoCard(
+          zoomScale: _zoomScale,
+          isSpeaking: _isSpeaking,
+          showSnapshotToast: _showSnapshotToast,
+          nightVisionEnabled: widget.nightVisionEnabled,
+          livePulseAnimation: _livePulseAnimation,
+          onSpeakChanged: (v) => setState(() => _isSpeaking = v),
+          onToggleZoom: toggleZoom,
+          onSnapshot: triggerSnapshot,
+          onFullscreen: openFullscreen,
+        ),
         const SizedBox(height: 16),
-
-        // Nursery Ambience & Sound Control Capsule Bar
-        _buildAmbienceCapsules(),
+        _AmbienceCapsulesBar(
+          isLullabyPlaying: _isLullabyPlaying,
+          isWhiteNoisePlaying: _isWhiteNoisePlaying,
+          isNightlightOn: _isNightlightOn,
+          onToggleLullaby: () =>
+              setState(() => _isLullabyPlaying = !_isLullabyPlaying),
+          onToggleWhiteNoise: () =>
+              setState(() => _isWhiteNoisePlaying = !_isWhiteNoisePlaying),
+          onToggleNightlight: () =>
+              setState(() => _isNightlightOn = !_isNightlightOn),
+        ),
         const SizedBox(height: 16),
-
-        // Real-Time Vitals Summary Pods (3 Columns)
-        _buildVitalsPods(),
+        const _VitalsSummaryPods(),
         const SizedBox(height: 16),
-
-        // Crib Environmental Health Bento Card
-        _buildMicroclimateCard(),
+        const _MicroclimateCard(),
         const SizedBox(height: 16),
-
-        // Activity Alert Footnote
-        _buildAlertFootnote(),
-        const SizedBox(height: 24),
+        _AlertFootnote(onNavigateToAlarms: widget.onNavigateToAlarms),
       ],
     );
   }
+}
 
-  Widget _buildLiveVideoCard(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 4 / 3,
-      child: Container(
-        decoration: BoxDecoration(
-          color: LullabyColors.inverseSurface,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Video Feed Image with Zoom Animation
-            AnimatedScale(
-              scale: _zoomScale,
-              duration: const Duration(milliseconds: 350),
+/// Fullscreen live camera route using AdaptiveScaffold + AdaptiveAppBar so iOS 26+
+/// provides a native Liquid Glass Back button with Hero transition.
+class FullscreenCamScreen extends StatefulWidget {
+  const FullscreenCamScreen({
+    super.key,
+    required this.initialZoom,
+    required this.onSnapshot,
+  });
+
+  final double initialZoom;
+  final VoidCallback onSnapshot;
+
+  @override
+  State<FullscreenCamScreen> createState() => _FullscreenCamScreenState();
+}
+
+class _FullscreenCamScreenState extends State<FullscreenCamScreen> {
+  late double _zoom = widget.initialZoom;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return AdaptiveScaffold(
+      backgroundColor: Colors.black,
+      useHeroBackButton: true,
+      extendBodyBehindAppBar: true,
+      appBar: AdaptiveAppBar(
+        title: 'Live Cam • HD',
+        useNativeToolbar: true,
+        tintColor: colorScheme.primary,
+        actions: [
+          AdaptiveAppBarAction(
+            iosSymbol: _zoom == 1.0
+                ? 'plus.magnifyingglass'
+                : 'minus.magnifyingglass',
+            icon: _zoom == 1.0 ? Icons.zoom_in_rounded : Icons.zoom_out_rounded,
+            label: _zoom == 1.0 ? 'Zoom In' : 'Reset Zoom',
+            onPressed: () => setState(() => _zoom = _zoom == 1.0 ? 1.75 : 1.0),
+          ),
+          AdaptiveAppBarAction(
+            iosSymbol: 'camera.fill',
+            icon: Icons.photo_camera_rounded,
+            label: 'Snapshot',
+            onPressed: widget.onSnapshot,
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 3.5,
+            child: AnimatedScale(
+              scale: _zoom,
+              duration: const Duration(milliseconds: 300),
               curve: Curves.easeOutCubic,
               child: Image.network(
-                'https://lh3.googleusercontent.com/aida-public/AB6AXuC2GbM_7Hta4lTF_7ADSnOXu_7V2cGBSHHzcKWqN_hmbCOwaxYaQFxk1nJWECHqLaK8jMdYfFocTJV1H9nRD4gw-NHnFxdmQdbRXwNWRycQk4mRh1SYFa-ZtPml4nCPP-29hPWaEoiZw9gIWWG1ZGDxnyZRzNn9ZK4cfMO1WzxWw6vCQdp-a7jSX2WEDwmGXXApX7zHV6cqeNYld3G_997zs6RMq2436Pt7i_UhuXcGEvBpGzFg84Y',
-                fit: BoxFit.cover,
+                _kLiveCamImageUrl,
+                fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => Container(
-                  decoration: const BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.center,
-                      colors: [Color(0xFF38433E), Color(0xFF1E2421)],
-                    ),
-                  ),
+                  color: colorScheme.inverseSurface,
                   child: const Center(
                     child: Icon(
-                      Icons.nightlight_round,
-                      color: LullabyColors.primaryFixedDim,
-                      size: 54,
+                      Icons.videocam_off,
+                      color: Colors.white,
+                      size: 64,
                     ),
                   ),
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-            // Vignette & gradient scrims
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.black.withValues(alpha: 0.55),
-                    Colors.transparent,
-                    Colors.transparent,
-                    Colors.black.withValues(alpha: 0.75),
-                  ],
-                  stops: const [0.0, 0.28, 0.70, 1.0],
+class _LiveVideoCard extends StatelessWidget {
+  const _LiveVideoCard({
+    required this.zoomScale,
+    required this.isSpeaking,
+    required this.showSnapshotToast,
+    required this.nightVisionEnabled,
+    required this.livePulseAnimation,
+    required this.onSpeakChanged,
+    required this.onToggleZoom,
+    required this.onSnapshot,
+    required this.onFullscreen,
+  });
+
+  final double zoomScale;
+  final bool isSpeaking;
+  final bool showSnapshotToast;
+  final bool nightVisionEnabled;
+  final Animation<double> livePulseAnimation;
+  final ValueChanged<bool> onSpeakChanged;
+  final VoidCallback onToggleZoom;
+  final VoidCallback onSnapshot;
+  final VoidCallback onFullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxCardHeight = (viewportHeight * 0.52).clamp(210.0, 440.0);
+        final idealHeight = constraints.maxWidth * 0.72;
+        final cardHeight = idealHeight.clamp(200.0, maxCardHeight);
+
+        return SizedBox(
+          height: cardHeight,
+          width: double.infinity,
+          child: Container(
+            decoration: BoxDecoration(
+              color: colorScheme.inverseSurface,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
-              ),
+              ],
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                AnimatedScale(
+                  scale: zoomScale,
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutCubic,
+                  child: Image.network(
+                    _kLiveCamImageUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment.center,
+                          colors: [
+                            colorScheme.onPrimaryContainer,
+                            colorScheme.inverseSurface,
+                          ],
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          Icons.nightlight_round,
+                          color: colorScheme.primaryFixedDim,
+                          size: 54,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.55),
+                        Colors.transparent,
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.75),
+                      ],
+                      stops: const [0.0, 0.28, 0.70, 1.0],
+                    ),
+                  ),
+                ),
+                _VideoTopBadges(
+                  livePulseAnimation: livePulseAnimation,
+                  nightVisionEnabled: nightVisionEnabled,
+                ),
+                const _VideoVitalsOverlay(),
+                _SnapshotToast(visible: showSnapshotToast),
+                _VideoBottomControls(
+                  isSpeaking: isSpeaking,
+                  zoomScale: zoomScale,
+                  onSpeakChanged: onSpeakChanged,
+                  onToggleZoom: onToggleZoom,
+                  onSnapshot: onSnapshot,
+                  onFullscreen: onFullscreen,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
-            // Top Floating Meta Badges
-            Positioned(
-              top: 12,
-              left: 12,
-              right: 12,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
+class _VideoTopBadges extends StatelessWidget {
+  const _VideoTopBadges({
+    required this.livePulseAnimation,
+    required this.nightVisionEnabled,
+  });
+
+  final Animation<double> livePulseAnimation;
+  final bool nightVisionEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Positioned(
+      top: 12,
+      left: 12,
+      right: 12,
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        // LIVE red pill
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 9, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            children: [
-                              AnimatedBuilder(
-                                animation: _livePulseAnimation,
-                                builder: (context, child) => Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: LullabyColors.error
-                                        .withValues(alpha: _livePulseAnimation.value),
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
+                        AnimatedBuilder(
+                          animation: livePulseAnimation,
+                          builder: (context, child) => Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: colorScheme.error.withValues(
+                                alpha: livePulseAnimation.value,
                               ),
-                              const SizedBox(width: 5),
-                              const Text(
-                                'LIVE',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
-                                  letterSpacing: 0.8,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        // Night Vision
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.bedtime,
-                                  color: LullabyColors.primaryFixed, size: 13),
-                              SizedBox(width: 4),
-                              Text(
-                                'Night Vision',
-                                style: TextStyle(
-                                  color: LullabyColors.primaryFixed,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        // 1080p HD
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Text(
-                            '1080p HD',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
+                              shape: BoxShape.circle,
                             ),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        const Text(
+                          'LIVE',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 11,
+                            letterSpacing: 0.8,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(width: 8),
-                    // Signal
+                  ),
+                  if (nightVisionEnabled) ...[
+                    const SizedBox(width: 6),
                     Container(
-                      padding:
-                          const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.5),
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Row(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.wifi,
-                              color: LullabyColors.primaryFixed, size: 14),
-                          SizedBox(width: 4),
+                          Icon(
+                            Icons.bedtime,
+                            color: colorScheme.primaryFixed,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 4),
                           Text(
-                            '5G',
+                            'Night Vision',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: colorScheme.primaryFixed,
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ],
-                ),
-              ),
-            ),
-
-            // Middle Floating Vitals Overlay
-            Positioned(
-              top: 52,
-              left: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                  const SizedBox(width: 6),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: LullabyColors.primaryFixed.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 4,
-                        ),
-                      ],
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.device_thermostat,
-                            color: LullabyColors.primary, size: 14),
-                        SizedBox(width: 5),
-                        Text(
-                          'Skin: 36.8°C ',
-                          style: TextStyle(
-                            color: LullabyColors.onPrimaryFixed,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                          ),
-                        ),
-                        Text(
-                          '(Normal)',
-                          style: TextStyle(
-                            color: LullabyColors.onPrimaryFixedVariant,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.airline_seat_flat,
-                            color: LullabyColors.secondary, size: 14),
-                        SizedBox(width: 5),
-                        Text(
-                          'Deep Sleep • 1h 42m',
-                          style: TextStyle(
-                            color: LullabyColors.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.5),
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.home_outlined, color: Colors.white, size: 13),
-                        SizedBox(width: 5),
-                        Text(
-                          '21.5°C • 52% RH',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+                    child: const Text(
+                      '1080p HD',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-
-            // Center Snapshot Toast Alert
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOutBack,
-              top: _showSnapshotToast ? 90 : 70,
-              left: 32,
-              right: 32,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 250),
-                opacity: _showSnapshotToast ? 1.0 : 0.0,
-                child: Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(30),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.25),
-                          blurRadius: 16,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.check_circle,
-                            color: LullabyColors.primary, size: 18),
-                        SizedBox(width: 8),
-                        Text(
-                          'Photo saved to Memory Book',
-                          style: TextStyle(
-                            color: LullabyColors.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.wifi, color: colorScheme.primaryFixed, size: 14),
+                const SizedBox(width: 4),
+                const Text(
+                  '5G',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-            // Bottom Controls Overlay
-            Positioned(
-              bottom: 12,
-              left: 12,
-              right: 12,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: math.max(0.0, MediaQuery.of(context).size.width - 56),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Talk to baby (Push to talk)
-                      GestureDetector(
-                        onTapDown: (_) => setState(() => _isSpeaking = true),
-                        onTapUp: (_) => setState(() => _isSpeaking = false),
-                        onTapCancel: () => setState(() => _isSpeaking = false),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: _isSpeaking
-                                ? LullabyColors.secondary
-                                : LullabyColors.primaryContainer,
-                            borderRadius: BorderRadius.circular(30),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 8,
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _isSpeaking
-                                    ? Icons.record_voice_over
-                                    : Icons.mic_rounded,
-                                color: _isSpeaking
-                                    ? LullabyColors.onSecondary
-                                    : LullabyColors.onPrimaryContainer,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                _isSpeaking ? 'Speaking...' : 'Hold to Talk',
-                                style: TextStyle(
-                                  color: _isSpeaking
-                                      ? LullabyColors.onSecondary
-                                      : LullabyColors.onPrimaryContainer,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+class _VideoVitalsOverlay extends StatelessWidget {
+  const _VideoVitalsOverlay();
 
-                      // Video utility icons
-                      Container(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                        child: Row(
-                          children: [
-                            // Zoom Toggle
-                            InkWell(
-                              onTap: _toggleZoom,
-                              borderRadius: BorderRadius.circular(20),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 9, vertical: 6),
-                                child: Text(
-                                  _zoomScale == 1.0 ? '1x' : '2x',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // Quick Snapshot
-                            IconButton(
-                              padding: const EdgeInsets.all(6),
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.photo_camera,
-                                  color: Colors.white, size: 19),
-                              onPressed: _triggerSnapshot,
-                            ),
-                            // Fullscreen
-                            IconButton(
-                              padding: const EdgeInsets.all(6),
-                              constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.fullscreen,
-                                  color: Colors.white, size: 21),
-                              onPressed: () => _openFullscreen(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Positioned(
+      top: 48,
+      left: 12,
+      right: 12,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: colorScheme.primaryFixed.withValues(alpha: 0.95),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.device_thermostat,
+                  color: colorScheme.primary,
+                  size: 14,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Skin: 36.8°C (Normal)',
+                    style: TextStyle(
+                      color: colorScheme.onPrimaryFixed,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.airline_seat_flat,
+                  color: colorScheme.secondary,
+                  size: 14,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    'Deep Sleep • 1h 42m',
+                    style: TextStyle(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 5),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.home_outlined, color: Colors.white, size: 13),
+                SizedBox(width: 5),
+                Text(
+                  '21.5°C • 52% RH',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SnapshotToast extends StatelessWidget {
+  const _SnapshotToast({required this.visible});
+
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AnimatedPositioned(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutBack,
+      top: visible ? 84 : 64,
+      left: 24,
+      right: 24,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 250),
+          opacity: visible ? 1.0 : 0.0,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.95),
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.25),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle,
+                    color: colorScheme.primary,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Photo saved to Memory Book',
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildAmbienceCapsules() {
+class _VideoBottomControls extends StatelessWidget {
+  const _VideoBottomControls({
+    required this.isSpeaking,
+    required this.zoomScale,
+    required this.onSpeakChanged,
+    required this.onToggleZoom,
+    required this.onSnapshot,
+    required this.onFullscreen,
+  });
+
+  final bool isSpeaking;
+  final double zoomScale;
+  final ValueChanged<bool> onSpeakChanged;
+  final VoidCallback onToggleZoom;
+  final VoidCallback onSnapshot;
+  final VoidCallback onFullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Positioned(
+      bottom: 12,
+      left: 12,
+      right: 12,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: GestureDetector(
+              onTapDown: (_) => onSpeakChanged(true),
+              onTapUp: (_) => onSpeakChanged(false),
+              onTapCancel: () => onSpeakChanged(false),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: isSpeaking
+                      ? colorScheme.secondary
+                      : colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      isSpeaking
+                          ? Icons.record_voice_over
+                          : Icons.mic_rounded,
+                      color: isSpeaking
+                          ? colorScheme.onSecondary
+                          : colorScheme.onPrimaryContainer,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        isSpeaking ? 'Speaking...' : 'Hold to Talk',
+                        style: TextStyle(
+                          color: isSpeaking
+                              ? colorScheme.onSecondary
+                              : colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.5),
+              borderRadius: BorderRadius.circular(30),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: onToggleZoom,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      zoomScale == 1.0 ? '1x' : '2x',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(),
+                  icon: const Icon(
+                    Icons.photo_camera,
+                    color: Colors.white,
+                    size: 19,
+                  ),
+                  onPressed: onSnapshot,
+                ),
+                IconButton(
+                  padding: const EdgeInsets.all(6),
+                  constraints: const BoxConstraints(),
+                  icon: const Icon(
+                    Icons.fullscreen,
+                    color: Colors.white,
+                    size: 21,
+                  ),
+                  onPressed: onFullscreen,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AmbienceCapsulesBar extends StatelessWidget {
+  const _AmbienceCapsulesBar({
+    required this.isLullabyPlaying,
+    required this.isWhiteNoisePlaying,
+    required this.isNightlightOn,
+    required this.onToggleLullaby,
+    required this.onToggleWhiteNoise,
+    required this.onToggleNightlight,
+  });
+
+  final bool isLullabyPlaying;
+  final bool isWhiteNoisePlaying;
+  final bool isNightlightOn;
+  final VoidCallback onToggleLullaby;
+  final VoidCallback onToggleWhiteNoise;
+  final VoidCallback onToggleNightlight;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            // Lullaby
-            _buildAmbiencePill(
+            _AmbiencePill(
               title: 'Brahms Lullaby',
-              subtitle: _isLullabyPlaying ? 'Playing • Vol 35%' : 'Paused',
+              subtitle: isLullabyPlaying ? 'Playing • Vol 35%' : 'Paused',
               icon: Icons.music_note_rounded,
-              isActive: _isLullabyPlaying,
-              activeColor: LullabyColors.primaryFixed,
-              activeTextColor: LullabyColors.onPrimaryFixed,
-              iconColor: LullabyColors.primary,
-              onTap: () =>
-                  setState(() => _isLullabyPlaying = !_isLullabyPlaying),
+              isActive: isLullabyPlaying,
+              activeColor: colorScheme.primaryFixed,
+              activeTextColor: colorScheme.onPrimaryFixed,
+              iconColor: colorScheme.primary,
+              onTap: onToggleLullaby,
             ),
             const SizedBox(width: 10),
-            // White Noise
-            _buildAmbiencePill(
+            _AmbiencePill(
               title: 'White Noise',
-              subtitle: _isWhiteNoisePlaying ? 'Playing • Forest' : 'Rain & Forest',
+              subtitle:
+                  isWhiteNoisePlaying ? 'Playing • Forest' : 'Rain & Forest',
               icon: Icons.air_rounded,
-              isActive: _isWhiteNoisePlaying,
-              activeColor: LullabyColors.primaryFixed,
-              activeTextColor: LullabyColors.onPrimaryFixed,
-              iconColor: LullabyColors.primary,
-              onTap: () => setState(
-                  () => _isWhiteNoisePlaying = !_isWhiteNoisePlaying),
+              isActive: isWhiteNoisePlaying,
+              activeColor: colorScheme.primaryFixed,
+              activeTextColor: colorScheme.onPrimaryFixed,
+              iconColor: colorScheme.primary,
+              onTap: onToggleWhiteNoise,
             ),
             const SizedBox(width: 10),
-            // Nightlight
-            _buildAmbiencePill(
+            _AmbiencePill(
               title: 'Nightlight',
-              subtitle: _isNightlightOn ? 'Warm • 40%' : 'Turned Off',
+              subtitle: isNightlightOn ? 'Warm • 40%' : 'Turned Off',
               icon: Icons.lightbulb_outline_rounded,
-              isActive: _isNightlightOn,
-              activeColor: LullabyColors.secondaryFixed,
-              activeTextColor: LullabyColors.onSecondaryFixed,
-              iconColor: LullabyColors.secondary,
-              onTap: () =>
-                  setState(() => _isNightlightOn = !_isNightlightOn),
+              isActive: isNightlightOn,
+              activeColor: colorScheme.secondaryFixed,
+              activeTextColor: colorScheme.onSecondaryFixed,
+              iconColor: colorScheme.secondary,
+              onTap: onToggleNightlight,
             ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildAmbiencePill({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool isActive,
-    required Color activeColor,
-    required Color activeTextColor,
-    required Color iconColor,
-    required VoidCallback onTap,
-  }) {
+class _AmbiencePill extends StatelessWidget {
+  const _AmbiencePill({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isActive,
+    required this.activeColor,
+    required this.activeTextColor,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isActive;
+  final Color activeColor;
+  final Color activeTextColor;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(30),
@@ -661,13 +865,17 @@ class _LiveCamScreenState extends State<LiveCamScreen>
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: isActive ? activeColor : LullabyColors.surfaceContainerLow,
+          color: isActive ? activeColor : colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(30),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: isActive ? iconColor : LullabyColors.tertiary, size: 19),
+            Icon(
+              icon,
+              color: isActive ? iconColor : colorScheme.tertiary,
+              size: 19,
+            ),
             const SizedBox(width: 8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -676,7 +884,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                 Text(
                   title,
                   style: TextStyle(
-                    color: isActive ? activeTextColor : LullabyColors.onSurface,
+                    color: isActive ? activeTextColor : colorScheme.onSurface,
                     fontWeight: FontWeight.bold,
                     fontSize: 12,
                   ),
@@ -686,7 +894,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                   style: TextStyle(
                     color: isActive
                         ? activeTextColor.withValues(alpha: 0.8)
-                        : LullabyColors.onSurfaceVariant,
+                        : colorScheme.onSurfaceVariant,
                     fontSize: 11,
                   ),
                 ),
@@ -697,96 +905,100 @@ class _LiveCamScreenState extends State<LiveCamScreen>
       ),
     );
   }
+}
 
-  Widget _buildVitalsPods() {
-    return Row(
+class _VitalsSummaryPods extends StatelessWidget {
+  const _VitalsSummaryPods();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return ResponsiveColumns(
+      minItemWidth: 105,
+      maxColumns: 3,
+      spacing: 10,
+      runSpacing: 10,
       children: [
-        // Respiration
-        Expanded(
-          child: _buildMetricPod(
-            label: 'Respiration',
-            value: '34',
-            unit: 'bpm',
-            status: 'Regular rhythm',
-            topWidget: Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(
-                color: LullabyColors.primary,
-                shape: BoxShape.circle,
-              ),
+        _MetricPod(
+          label: 'Respiration',
+          value: '34',
+          unit: 'bpm',
+          status: 'Regular rhythm',
+          topWidget: Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: colorScheme.primary,
+              shape: BoxShape.circle,
             ),
-            sparkline: CustomPaint(
-              size: const Size(double.infinity, 16),
-              painter: RespirationWavePainter(
-                  color: LullabyColors.primary.withValues(alpha: 0.45)),
+          ),
+          sparkline: CustomPaint(
+            size: const Size(double.infinity, 16),
+            painter: RespirationWavePainter(
+              color: colorScheme.primary.withValues(alpha: 0.45),
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        // Heart Rate
-        Expanded(
-          child: _buildMetricPod(
-            label: 'Heart Rate',
-            value: '115',
-            unit: 'bpm',
-            status: 'Calm resting',
-            topWidget: const Icon(
-              Icons.favorite,
-              color: LullabyColors.secondary,
-              size: 14,
-            ),
-            sparkline: CustomPaint(
-              size: const Size(double.infinity, 16),
-              painter: EcgSparklinePainter(
-                  color: LullabyColors.secondary.withValues(alpha: 0.45)),
+        _MetricPod(
+          label: 'Heart Rate',
+          value: '115',
+          unit: 'bpm',
+          status: 'Calm resting',
+          topWidget: Icon(
+            Icons.favorite,
+            color: colorScheme.secondary,
+            size: 14,
+          ),
+          sparkline: CustomPaint(
+            size: const Size(double.infinity, 16),
+            painter: EcgSparklinePainter(
+              color: colorScheme.secondary.withValues(alpha: 0.45),
             ),
           ),
         ),
-        const SizedBox(width: 10),
-        // Motion
-        Expanded(
-          child: _buildMetricPod(
-            label: 'Motion',
-            value: '0.2',
-            unit: 'idx',
-            status: 'Still asleep',
-            topWidget: const Icon(
-              Icons.waves,
-              color: LullabyColors.primary,
-              size: 14,
-            ),
-            sparkline: CustomPaint(
-              size: const Size(double.infinity, 16),
-              painter: MotionFlatlinePainter(
-                  color: LullabyColors.primary.withValues(alpha: 0.45)),
+        _MetricPod(
+          label: 'Motion',
+          value: '0.2',
+          unit: 'idx',
+          status: 'Still asleep',
+          topWidget: Icon(Icons.waves, color: colorScheme.primary, size: 14),
+          sparkline: CustomPaint(
+            size: const Size(double.infinity, 16),
+            painter: MotionFlatlinePainter(
+              color: colorScheme.primary.withValues(alpha: 0.45),
             ),
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildMetricPod({
-    required String label,
-    required String value,
-    required String unit,
-    required String status,
-    required Widget topWidget,
-    required Widget sparkline,
-  }) {
+class _MetricPod extends StatelessWidget {
+  const _MetricPod({
+    required this.label,
+    required this.value,
+    required this.unit,
+    required this.status,
+    required this.topWidget,
+    required this.sparkline,
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+  final String status;
+  final Widget topWidget;
+  final Widget sparkline;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -797,8 +1009,8 @@ class _LiveCamScreenState extends State<LiveCamScreen>
               Flexible(
                 child: Text(
                   label,
-                  style: const TextStyle(
-                    color: LullabyColors.tertiary,
+                  style: TextStyle(
+                    color: colorScheme.tertiary,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
@@ -819,10 +1031,10 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                   alignment: Alignment.centerLeft,
                   child: Text(
                     value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: LullabyColors.onSurface,
+                      color: colorScheme.onSurface,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -831,19 +1043,16 @@ class _LiveCamScreenState extends State<LiveCamScreen>
               const SizedBox(width: 3),
               Text(
                 unit,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: LullabyColors.tertiary,
-                ),
+                style: TextStyle(fontSize: 11, color: colorScheme.tertiary),
               ),
             ],
           ),
           const SizedBox(height: 2),
           Text(
             status,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
-              color: LullabyColors.primary,
+              color: colorScheme.primary,
               fontWeight: FontWeight.w600,
             ),
             maxLines: 1,
@@ -855,20 +1064,19 @@ class _LiveCamScreenState extends State<LiveCamScreen>
       ),
     );
   }
+}
 
-  Widget _buildMicroclimateCard() {
+class _MicroclimateCard extends StatelessWidget {
+  const _MicroclimateCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -883,17 +1091,17 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
-                        color: LullabyColors.primaryFixed.withValues(alpha: 0.7),
+                        color: colorScheme.primaryFixed.withValues(alpha: 0.7),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.thermostat,
-                        color: LullabyColors.primary,
+                        color: colorScheme.primary,
                         size: 19,
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -902,7 +1110,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: LullabyColors.onSurface,
+                              color: colorScheme.onSurface,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -910,7 +1118,7 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                             'Comfort: 20.0°C – 22.2°C',
                             style: TextStyle(
                               fontSize: 12,
-                              color: LullabyColors.tertiary,
+                              color: colorScheme.tertiary,
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -922,16 +1130,18 @@ class _LiveCamScreenState extends State<LiveCamScreen>
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: LullabyColors.primaryFixed.withValues(alpha: 0.6),
+                  color: colorScheme.primaryFixed.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Text(
+                child: Text(
                   'Optimal',
                   style: TextStyle(
-                    color: LullabyColors.onPrimaryFixed,
+                    color: colorScheme.onPrimaryFixed,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -940,20 +1150,34 @@ class _LiveCamScreenState extends State<LiveCamScreen>
             ],
           ),
           const SizedBox(height: 14),
-
-          // Temperature range indicator bar
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('18°C Cool',
-                  style: TextStyle(color: LullabyColors.tertiary, fontSize: 11)),
-              Text('Current: 21.5°C',
+              Flexible(
+                child: Text(
+                  '18°C Cool',
+                  style: TextStyle(color: colorScheme.tertiary, fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  'Current: 21.5°C',
                   style: TextStyle(
-                      color: LullabyColors.onSurface,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12)),
-              Text('25°C Warm',
-                  style: TextStyle(color: LullabyColors.tertiary, fontSize: 11)),
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  '25°C Warm',
+                  style: TextStyle(color: colorScheme.tertiary, fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -968,11 +1192,10 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                     Container(
                       height: 10,
                       decoration: BoxDecoration(
-                        color: LullabyColors.surfaceContainer,
+                        color: colorScheme.surfaceContainer,
                         borderRadius: BorderRadius.circular(6),
                       ),
                     ),
-                    // Sweet-spot zone band
                     Positioned(
                       left: w * 0.28,
                       width: w * 0.32,
@@ -980,12 +1203,11 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                       bottom: 1,
                       child: Container(
                         decoration: BoxDecoration(
-                          color: LullabyColors.primaryFixed,
+                          color: colorScheme.primaryFixed,
                           borderRadius: BorderRadius.circular(6),
                         ),
                       ),
                     ),
-                    // Active needle pin
                     Positioned(
                       left: w > 10 ? (w * 0.50 - 5).clamp(0.0, w - 10) : 0.0,
                       top: 1,
@@ -993,15 +1215,9 @@ class _LiveCamScreenState extends State<LiveCamScreen>
                         width: 10,
                         height: 10,
                         decoration: BoxDecoration(
-                          color: LullabyColors.primary,
+                          color: colorScheme.primary,
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
-                              blurRadius: 4,
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -1011,88 +1227,21 @@ class _LiveCamScreenState extends State<LiveCamScreen>
             },
           ),
           const SizedBox(height: 14),
-
-          // Sub-metrics Grid
-          Row(
+          ResponsiveColumns(
+            minItemWidth: 150,
+            maxColumns: 2,
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: LullabyColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.eco_rounded,
-                          color: LullabyColors.primary, size: 20),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Air Quality',
-                                style: TextStyle(
-                                    color: LullabyColors.tertiary, fontSize: 11)),
-                            Text('98% Clean (Good)',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
-                                    color: LullabyColors.onSurface)),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: LullabyColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _SubMetricTile(
+                icon: Icons.eco_rounded,
+                label: 'Air Quality',
+                value: '98% Clean (Good)',
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: LullabyColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.water_drop_outlined,
-                          color: LullabyColors.primary, size: 20),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Humidity',
-                                style: TextStyle(
-                                    color: LullabyColors.tertiary, fontSize: 11)),
-                            Text('52% Balanced',
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
-                                    color: LullabyColors.onSurface)),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: const BoxDecoration(
-                          color: LullabyColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _SubMetricTile(
+                icon: Icons.water_drop_outlined,
+                label: 'Humidity',
+                value: '52% Balanced',
               ),
             ],
           ),
@@ -1100,40 +1249,110 @@ class _LiveCamScreenState extends State<LiveCamScreen>
       ),
     );
   }
+}
 
-  Widget _buildAlertFootnote() {
+class _SubMetricTile extends StatelessWidget {
+  const _SubMetricTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: colorScheme.primary, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(color: colorScheme.tertiary, fontSize: 11),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                    color: colorScheme.onSurface,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: colorScheme.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AlertFootnote extends StatelessWidget {
+  const _AlertFootnote({this.onNavigateToAlarms});
+
+  final VoidCallback? onNavigateToAlarms;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLow,
+        color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const Icon(Icons.notifications_paused,
-              color: LullabyColors.primary, size: 22),
+          Icon(
+            Icons.notifications_paused,
+            color: colorScheme.primary,
+            size: 22,
+          ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Text(
               'Crying and rollover smart notifications are active for this camera stream.',
               style: TextStyle(
-                color: LullabyColors.onSurfaceVariant,
+                color: colorScheme.onSurfaceVariant,
                 fontSize: 12,
               ),
             ),
           ),
           const SizedBox(width: 8),
           TextButton(
-            onPressed: widget.onNavigateToAlarms,
+            onPressed: onNavigateToAlarms,
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: const Text(
+            child: Text(
               'Settings',
               style: TextStyle(
-                color: LullabyColors.primary,
+                color: colorScheme.primary,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
               ),

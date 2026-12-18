@@ -1,26 +1,84 @@
+import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
-class MotionAlarmScreen extends StatefulWidget {
-  const MotionAlarmScreen({super.key});
+enum AlarmLogSortOrder { newest, priority }
 
-  @override
-  State<MotionAlarmScreen> createState() => _MotionAlarmScreenState();
+class _GuardEventEntry {
+  const _GuardEventEntry({
+    required this.title,
+    required this.time,
+    required this.detail,
+    required this.status,
+    required this.recencyRank,
+    required this.priorityRank,
+    required this.isHighPriority,
+    required this.icon,
+  });
+
+  final String title;
+  final String time;
+  final String detail;
+  final String status;
+  final int recencyRank;
+  final int priorityRank;
+  final bool isHighPriority;
+  final IconData icon;
 }
 
-class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
+class MotionAlarmScreen extends StatefulWidget {
+  const MotionAlarmScreen({
+    super.key,
+    this.sortOrder = AlarmLogSortOrder.newest,
+    this.onActiveShieldsChanged,
+  });
+
+  final AlarmLogSortOrder sortOrder;
+  final ValueChanged<int>? onActiveShieldsChanged;
+
+  @override
+  State<MotionAlarmScreen> createState() => MotionAlarmScreenState();
+}
+
+class MotionAlarmScreenState extends State<MotionAlarmScreen> {
   bool _masterGuardActive = true;
-  String _sensitivity = 'Medium'; // 'Low', 'Medium', 'High'
+  int _sensitivityIndex = 1; // 0: Low, 1: Medium, 2: High
 
   bool _alertRollover = true;
   bool _alertBoundary = true;
   bool _alertSound = true;
   bool _alertInactivity = true;
 
-  String _selectedSound = 'chime'; // 'chime', 'siren'
+  String _selectedSound = 'chime';
   bool _emergencyBreakthrough = true;
 
+  static const List<String> _sensitivityLabels = ['Low', 'Medium', 'High'];
+
+  static const List<_GuardEventEntry> _baseGuardEvents = [
+    _GuardEventEntry(
+      title: 'Rollover Alert',
+      time: '03:24 AM',
+      detail: 'Leo moved from back to side. Settled naturally within 12 seconds.',
+      status: 'Resolved automatically • Safe posture',
+      recencyRank: 2,
+      priorityRank: 1,
+      isHighPriority: false,
+      icon: Icons.sync,
+    ),
+    _GuardEventEntry(
+      title: 'Sound Threshold (68 dB)',
+      time: 'Yesterday 23:10',
+      detail: 'Mild fussing detected after pacifier dropped.',
+      status: 'Sound lasted 18s • White noise auto-resumed',
+      recencyRank: 1,
+      priorityRank: 2,
+      isHighPriority: true,
+      icon: Icons.graphic_eq,
+    ),
+  ];
+
   int get _activeShieldsCount {
+    if (!_masterGuardActive) return 0;
     int count = 0;
     if (_alertRollover) count++;
     if (_alertBoundary) count++;
@@ -29,173 +87,226 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
     return count;
   }
 
-  void _showBoundaryEditorDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: LullabyColors.surfaceContainerLowest,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Row(
-          children: [
-            Icon(Icons.crop_free, color: LullabyColors.primary),
-            SizedBox(width: 8),
-            Text('Adjust Crib Boundary', style: TextStyle(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: const Text(
-          'Drag the 4 corner anchors on the overhead crib feed to recalibrate Leo\'s mattress perimeter. Anything outside this trapezoid boundary (e.g. mobiles, wall art, parent arms) will be filtered out.',
-          style: TextStyle(fontSize: 13, color: LullabyColors.onSurfaceVariant),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: LullabyColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Mattress boundary recalibrated & saved.')),
-              );
-            },
-            child: const Text('Save Boundary'),
-          ),
-        ],
-      ),
+  void _notifyShieldsChanged() {
+    widget.onActiveShieldsChanged?.call(_activeShieldsCount);
+  }
+
+  void resetDefaults() {
+    setState(() {
+      _masterGuardActive = true;
+      _sensitivityIndex = 1;
+      _alertRollover = true;
+      _alertBoundary = true;
+      _alertSound = true;
+      _alertInactivity = true;
+      _selectedSound = 'chime';
+      _emergencyBreakthrough = true;
+    });
+    _notifyShieldsChanged();
+    AdaptiveSnackBar.show(
+      context,
+      message: 'Motion guard restored to recommended defaults',
+      type: AdaptiveSnackBarType.success,
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      children: [
-        // Main Alarm Status Card
-        _buildMasterAlarmCard(),
-        const SizedBox(height: 16),
-
-        // Sensitivity Level Control
-        _buildSensitivityCard(),
-        const SizedBox(height: 16),
-
-        // Smart Detection Types Toggles
-        _buildSmartShieldsCard(),
-        const SizedBox(height: 16),
-
-        // Detection Zone Configurator
-        _buildDetectionZoneCard(context),
-        const SizedBox(height: 16),
-
-        // Alarm Sound & Sound Machine Settings
-        _buildSoundSettingsCard(),
-        const SizedBox(height: 16),
-
-        // Recent Alarm Logs
-        _buildRecentEventsCard(),
-        const SizedBox(height: 24),
+  void _showBoundaryEditorDialog() {
+    AdaptiveAlertDialog.show(
+      context: context,
+      title: 'Adjust Crib Boundary',
+      icon: PlatformInfo.isIOS26OrHigher() ? 'viewfinder' : Icons.crop_free,
+      iconColor: Theme.of(context).colorScheme.primary,
+      message:
+          'Drag the 4 corner anchors on the overhead crib feed to recalibrate Leo\'s mattress perimeter. Anything outside this boundary will be filtered out.',
+      actions: [
+        AlertAction(
+          title: 'Cancel',
+          style: AlertActionStyle.cancel,
+          onPressed: () {},
+        ),
+        AlertAction(
+          title: 'Save Boundary',
+          style: AlertActionStyle.primary,
+          onPressed: () {
+            AdaptiveSnackBar.show(
+              context,
+              message: 'Mattress boundary recalibrated & saved.',
+              type: AdaptiveSnackBarType.success,
+            );
+          },
+        ),
       ],
     );
   }
 
-  Widget _buildMasterAlarmCard() {
+  List<_GuardEventEntry> get _sortedEvents {
+    final copy = List<_GuardEventEntry>.of(_baseGuardEvents);
+    if (widget.sortOrder == AlarmLogSortOrder.newest) {
+      copy.sort((a, b) => b.recencyRank.compareTo(a.recencyRank));
+    } else {
+      copy.sort((a, b) => b.priorityRank.compareTo(a.priorityRank));
+    }
+    return copy;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ResponsiveScrollBody(
+      children: [
+        _MasterAlarmCard(
+          masterGuardActive: _masterGuardActive,
+          onMasterChanged: (v) {
+            setState(() => _masterGuardActive = v);
+            _notifyShieldsChanged();
+          },
+        ),
+        const SizedBox(height: 16),
+        _SensitivityCard(
+          labels: _sensitivityLabels,
+          selectedIndex: _sensitivityIndex,
+          onChanged: (i) => setState(() => _sensitivityIndex = i),
+        ),
+        const SizedBox(height: 16),
+        _SmartShieldsCard(
+          masterActive: _masterGuardActive,
+          activeCount: _activeShieldsCount,
+          rollover: _alertRollover,
+          boundary: _alertBoundary,
+          sound: _alertSound,
+          inactivity: _alertInactivity,
+          onRolloverChanged: (v) {
+            setState(() => _alertRollover = v);
+            _notifyShieldsChanged();
+          },
+          onBoundaryChanged: (v) {
+            setState(() => _alertBoundary = v);
+            _notifyShieldsChanged();
+          },
+          onSoundChanged: (v) {
+            setState(() => _alertSound = v);
+            _notifyShieldsChanged();
+          },
+          onInactivityChanged: (v) {
+            setState(() => _alertInactivity = v);
+            _notifyShieldsChanged();
+          },
+        ),
+        const SizedBox(height: 16),
+        _DetectionZoneCard(onEditBoundary: _showBoundaryEditorDialog),
+        const SizedBox(height: 16),
+        _SoundSettingsCard(
+          selectedSound: _selectedSound,
+          emergencyBreakthrough: _emergencyBreakthrough,
+          onSoundSelected: (s) => setState(() => _selectedSound = s),
+          onBreakthroughChanged: (v) =>
+              setState(() => _emergencyBreakthrough = v),
+        ),
+        const SizedBox(height: 16),
+        _RecentGuardEventsCard(
+          events: _sortedEvents,
+          sortOrder: widget.sortOrder,
+        ),
+      ],
+    );
+  }
+}
+
+class _MasterAlarmCard extends StatelessWidget {
+  const _MasterAlarmCard({
+    required this.masterGuardActive,
+    required this.onMasterChanged,
+  });
+
+  final bool masterGuardActive;
+  final ValueChanged<bool> onMasterChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: LullabyColors.primaryFixed.withValues(alpha: 0.5),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      _masterGuardActive
-                          ? Icons.verified_user_rounded
-                          : Icons.shield_outlined,
-                      color: LullabyColors.primary,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'CRIB SECURITY',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: LullabyColors.primary,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _masterGuardActive
-                            ? 'Motion Guard: ACTIVE'
-                            : 'Motion Guard: PAUSED',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: LullabyColors.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryFixed.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  masterGuardActive
+                      ? Icons.verified_user_rounded
+                      : Icons.shield_outlined,
+                  color: colorScheme.primary,
+                  size: 24,
+                ),
               ),
-              Switch(
-                value: _masterGuardActive,
-                activeTrackColor: LullabyColors.primary,
-                thumbColor:
-                    WidgetStateProperty.all(LullabyColors.surfaceContainerLowest),
-                onChanged: (val) {
-                  setState(() => _masterGuardActive = val);
-                },
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CRIB SECURITY',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.primary,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      masterGuardActive
+                          ? 'Motion Guard: ACTIVE'
+                          : 'Motion Guard: PAUSED',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AdaptiveSwitch(
+                value: masterGuardActive,
+                activeColor: colorScheme.primary,
+                onChanged: onMasterChanged,
               ),
             ],
           ),
           const SizedBox(height: 14),
-          // Soft reassurance badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: LullabyColors.primaryFixed.withValues(alpha: 0.4),
+              color: colorScheme.primaryFixed.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.spa, color: LullabyColors.primary, size: 16),
-                SizedBox(width: 6),
-                Text(
-                  'Guarding crib boundaries & posture gently',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: LullabyColors.onPrimaryFixed,
+                Icon(Icons.spa, color: colorScheme.primary, size: 16),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'Guarding crib boundaries & posture gently',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onPrimaryFixed,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -205,245 +316,250 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
       ),
     );
   }
+}
 
-  Widget _buildSensitivityCard() {
+class _SensitivityCard extends StatelessWidget {
+  const _SensitivityCard({
+    required this.labels,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final current = labels[selectedIndex];
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Row(
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.tune, color: LullabyColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Detection Sensitivity',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: LullabyColors.onSurface,
+                  Icon(Icons.tune, color: colorScheme.primary, size: 20),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Detection Sensitivity',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: LullabyColors.primaryFixed.withValues(alpha: 0.6),
+                  color: colorScheme.primaryFixed.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Text(
-                  _sensitivity == 'Medium'
-                      ? 'Medium (Recommended)'
-                      : _sensitivity,
-                  style: const TextStyle(
+                  current == 'Medium' ? 'Medium (Recommended)' : current,
+                  style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: LullabyColors.onPrimaryFixed,
+                    color: colorScheme.onPrimaryFixed,
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Ignores tiny chest rises from breathing, triggers only on posture shifts, restless turning, and rollover.',
             style: TextStyle(
               fontSize: 12,
-              color: LullabyColors.onSurfaceVariant,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 14),
-          // Custom Segmented Pill Selector
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: LullabyColors.surfaceContainer,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
-              children: [
-                _buildSensitivityOption('Low'),
-                _buildSensitivityOption('Medium'),
-                _buildSensitivityOption('High'),
-              ],
-            ),
+          AdaptiveSegmentedControl(
+            labels: labels,
+            selectedIndex: selectedIndex,
+            color: colorScheme.primary,
+            onValueChanged: onChanged,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildSensitivityOption(String label) {
-    final isSelected = _sensitivity == label;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _sensitivity = label),
-        borderRadius: BorderRadius.circular(20),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: isSelected ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: isSelected
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    )
-                  ]
-                : null,
-          ),
-          child: Center(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? LullabyColors.onSurface
-                    : LullabyColors.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+class _SmartShieldsCard extends StatelessWidget {
+  const _SmartShieldsCard({
+    required this.masterActive,
+    required this.activeCount,
+    required this.rollover,
+    required this.boundary,
+    required this.sound,
+    required this.inactivity,
+    required this.onRolloverChanged,
+    required this.onBoundaryChanged,
+    required this.onSoundChanged,
+    required this.onInactivityChanged,
+  });
 
-  Widget _buildSmartShieldsCard() {
+  final bool masterActive;
+  final int activeCount;
+  final bool rollover;
+  final bool boundary;
+  final bool sound;
+  final bool inactivity;
+  final ValueChanged<bool> onRolloverChanged;
+  final ValueChanged<bool> onBoundaryChanged;
+  final ValueChanged<bool> onSoundChanged;
+  final ValueChanged<bool> onInactivityChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Row(
-                children: [
-                  Icon(Icons.radar, color: LullabyColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Smart Detection Shields',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: LullabyColors.onSurface,
-                    ),
+              Icon(Icons.radar, color: colorScheme.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Smart Detection Shields',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
                   ),
-                ],
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               Text(
-                '$_activeShieldsCount Active',
-                style: const TextStyle(
+                '$activeCount Active',
+                style: TextStyle(
                   fontSize: 12,
-                  color: LullabyColors.onSurfaceVariant,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          // Shield 1
-          _buildShieldItem(
+          _ShieldToggleRow(
             icon: Icons.screen_rotation_alt,
-            iconBg: LullabyColors.secondaryFixed.withValues(alpha: 0.6),
-            iconColor: LullabyColors.secondary,
+            iconBg: colorScheme.secondaryFixed.withValues(alpha: 0.6),
+            iconColor: colorScheme.secondary,
             title: 'Face Covered / Rollover Alert',
-            subtitle: 'High priority push notification & soft nursery chime alarm',
-            value: _alertRollover,
-            onChanged: (v) => setState(() => _alertRollover = v),
+            subtitle:
+                'High priority push notification & soft nursery chime alarm',
+            value: rollover,
+            enabled: masterActive,
+            onChanged: onRolloverChanged,
           ),
           const SizedBox(height: 8),
-          // Shield 2
-          _buildShieldItem(
+          _ShieldToggleRow(
             icon: Icons.fence_rounded,
-            iconBg: LullabyColors.primaryFixed.withValues(alpha: 0.7),
-            iconColor: LullabyColors.primary,
+            iconBg: colorScheme.primaryFixed.withValues(alpha: 0.7),
+            iconColor: colorScheme.primary,
             title: 'Crib Boundary Crossing',
-            subtitle: 'Alert if baby approaches crib edge, reaches rails, or stands',
-            value: _alertBoundary,
-            onChanged: (v) => setState(() => _alertBoundary = v),
+            subtitle:
+                'Alert if baby approaches crib edge, reaches rails, or stands',
+            value: boundary,
+            enabled: masterActive,
+            onChanged: onBoundaryChanged,
           ),
           const SizedBox(height: 8),
-          // Shield 3
-          _buildShieldItem(
+          _ShieldToggleRow(
             icon: Icons.record_voice_over,
-            iconBg: LullabyColors.secondaryFixed.withValues(alpha: 0.6),
-            iconColor: LullabyColors.secondary,
+            iconBg: colorScheme.secondaryFixed.withValues(alpha: 0.6),
+            iconColor: colorScheme.secondary,
             title: 'Crying & High Sound Alert',
-            subtitle: 'Triggers if nursery audio exceeds 65 dB for >5 seconds',
-            value: _alertSound,
-            onChanged: (v) => setState(() => _alertSound = v),
+            subtitle:
+                'Triggers if nursery audio exceeds 65 dB for >5 seconds',
+            value: sound,
+            enabled: masterActive,
+            onChanged: onSoundChanged,
           ),
           const SizedBox(height: 8),
-          // Shield 4
-          _buildShieldItem(
+          _ShieldToggleRow(
             icon: Icons.air,
-            iconBg: LullabyColors.primaryFixed.withValues(alpha: 0.7),
-            iconColor: LullabyColors.primary,
+            iconBg: colorScheme.primaryFixed.withValues(alpha: 0.7),
+            iconColor: colorScheme.primary,
             title: 'Prolonged Inactivity Check',
-            subtitle: 'Gentle chime prompt if micro-motion is still for >20 sec',
-            value: _alertInactivity,
-            onChanged: (v) => setState(() => _alertInactivity = v),
+            subtitle:
+                'Gentle chime prompt if micro-motion is still for >20 sec',
+            value: inactivity,
+            enabled: masterActive,
+            onChanged: onInactivityChanged,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildShieldItem({
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
+class _ShieldToggleRow extends StatelessWidget {
+  const _ShieldToggleRow({
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLow,
+        color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(
-              color: iconBg,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: iconBg, shape: BoxShape.circle),
             child: Icon(icon, color: iconColor, size: 18),
           ),
           const SizedBox(width: 10),
@@ -453,111 +569,99 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: LullabyColors.onSurface,
+                    color: colorScheme.onSurface,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: LullabyColors.onSurfaceVariant,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
               ],
             ),
           ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              value: value,
-              activeTrackColor: LullabyColors.primary,
-              thumbColor:
-                  WidgetStateProperty.all(LullabyColors.surfaceContainerLowest),
-              onChanged: _masterGuardActive ? onChanged : null,
-            ),
+          const SizedBox(width: 8),
+          AdaptiveSwitch(
+            value: value,
+            activeColor: colorScheme.primary,
+            onChanged: enabled ? onChanged : null,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildDetectionZoneCard(BuildContext context) {
+class _DetectionZoneCard extends StatelessWidget {
+  const _DetectionZoneCard({required this.onEditBoundary});
+
+  final VoidCallback onEditBoundary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
-                child: Row(
-                  children: [
-                    Icon(Icons.crop_free, color: LullabyColors.primary, size: 20),
-                    SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'Detection Zone Guard',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: LullabyColors.onSurface,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+              Icon(Icons.crop_free, color: colorScheme.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Detection Zone Guard',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              const SizedBox(width: 8),
               TextButton(
-                onPressed: () => _showBoundaryEditorDialog(context),
+                onPressed: onEditBoundary,
                 style: TextButton.styleFrom(
                   padding: EdgeInsets.zero,
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text(
+                child: Text(
                   'Edit Boundary',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: LullabyColors.primary,
+                    color: colorScheme.primary,
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Active monitoring is locked to baby Leo\'s mattress area. Wall toys and mobile rotations are excluded.',
             style: TextStyle(
               fontSize: 12,
-              color: LullabyColors.onSurfaceVariant,
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 12),
-          // Interactive Crib Diagram Viewport
           Container(
             height: 170,
             width: double.infinity,
             decoration: BoxDecoration(
-              color: LullabyColors.surfaceContainer,
+              color: colorScheme.surfaceContainer,
               borderRadius: BorderRadius.circular(18),
             ),
             clipBehavior: Clip.antiAlias,
@@ -568,46 +672,49 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
                   'https://lh3.googleusercontent.com/aida-public/AB6AXuDsAcwFnacdoHfvDg__n9-OSwKFx-wgNIZDr2oKhNMh2ts8K2Bouawt3aK4Vwk-35UoJRaB49Lem_6mfEgwhS7_IftKRg_ihZ2HuAEvjFPfQ5_qZdLBx2JGJmwAjAgWarAf_j22DE_QKFwbKbTMXtcXv0wWEBrKgp7UVRWu2lIhcvYar-gK4CmahWAUIAE7rhNQlBL8mZQjQ-k2bb_Vm_5Y3TIU-7AjwFJBxiAGqO5DD2rFqrTOy3w',
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) => Container(
-                    color: const Color(0xFF333C37),
+                    color: colorScheme.inverseSurface,
                     child: const Center(
-                      child: Icon(Icons.crop_free, color: Colors.white60, size: 40),
+                      child: Icon(
+                        Icons.crop_free,
+                        color: Colors.white60,
+                        size: 40,
+                      ),
                     ),
                   ),
                 ),
-                // Frosted scrim
                 Container(
-                  color: LullabyColors.primaryFixedDim.withValues(alpha: 0.15),
+                  color: colorScheme.primaryFixedDim.withValues(alpha: 0.15),
                 ),
-                // Mattress zone overlay
                 CustomPaint(
-                  painter: _CribBoundaryPainter(),
+                  painter: _CribBoundaryPainter(
+                    accentColor: colorScheme.primary,
+                    anchorFill: colorScheme.surface,
+                  ),
                 ),
-                // Center Tag
                 Center(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.92),
                       borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 8,
-                        ),
-                      ],
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.lens, color: LullabyColors.primary, size: 7),
-                        SizedBox(width: 6),
-                        Text(
-                          'Crib Mattress Area • 94% Coverage',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color: LullabyColors.onSurface,
+                        Icon(Icons.lens, color: colorScheme.primary, size: 7),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'Crib Mattress Area • 94% Coverage',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSurface,
+                            ),
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -621,167 +728,82 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
       ),
     );
   }
+}
 
-  Widget _buildSoundSettingsCard() {
+class _SoundSettingsCard extends StatelessWidget {
+  const _SoundSettingsCard({
+    required this.selectedSound,
+    required this.emergencyBreakthrough,
+    required this.onSoundSelected,
+    required this.onBreakthroughChanged,
+  });
+
+  final String selectedSound;
+  final bool emergencyBreakthrough;
+  final ValueChanged<String> onSoundSelected;
+  final ValueChanged<bool> onBreakthroughChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.volume_up, color: LullabyColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Sound & Notification Alert',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: LullabyColors.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          // Sound selection cards (2 columns)
           Row(
             children: [
+              Icon(Icons.volume_up, color: colorScheme.primary, size: 20),
+              const SizedBox(width: 8),
               Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _selectedSound = 'chime'),
-                  borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: _selectedSound == 'chime'
-                          ? LullabyColors.primaryFixed.withValues(alpha: 0.45)
-                          : LullabyColors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: _selectedSound == 'chime'
-                            ? LullabyColors.primary
-                            : Colors.transparent,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Icon(Icons.music_note,
-                                color: LullabyColors.primary, size: 18),
-                            Icon(
-                              _selectedSound == 'chime'
-                                  ? Icons.check_circle
-                                  : Icons.radio_button_unchecked,
-                              color: LullabyColors.primary,
-                              size: 16,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Gentle Chime',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: LullabyColors.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Calming xylophone lullaby',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: LullabyColors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                child: Text(
+                  'Sound & Notification Alert',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: InkWell(
-                  onTap: () => setState(() => _selectedSound = 'siren'),
-                  borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: _selectedSound == 'siren'
-                          ? LullabyColors.secondaryFixed.withValues(alpha: 0.45)
-                          : LullabyColors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: _selectedSound == 'siren'
-                            ? LullabyColors.secondary
-                            : Colors.transparent,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Icon(Icons.campaign_outlined,
-                                color: LullabyColors.secondary, size: 18),
-                            Icon(
-                              _selectedSound == 'siren'
-                                  ? Icons.check_circle
-                                  : Icons.radio_button_unchecked,
-                              color: LullabyColors.secondary,
-                              size: 16,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Loud Siren (Urgent)',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: LullabyColors.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Continuous assertive alarm',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: LullabyColors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          // Emergency Breakthrough Toggle
+          ResponsiveColumns(
+            minItemWidth: 140,
+            maxColumns: 2,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _SoundOptionTile(
+                icon: Icons.music_note,
+                title: 'Gentle Chime',
+                subtitle: 'Calming xylophone lullaby',
+                selected: selectedSound == 'chime',
+                accentColor: colorScheme.primary,
+                selectedBg: colorScheme.primaryFixed.withValues(alpha: 0.45),
+                onTap: () => onSoundSelected('chime'),
+              ),
+              _SoundOptionTile(
+                icon: Icons.campaign_outlined,
+                title: 'Loud Siren (Urgent)',
+                subtitle: 'Continuous assertive alarm',
+                selected: selectedSound == 'siren',
+                accentColor: colorScheme.secondary,
+                selectedBg: colorScheme.secondaryFixed.withValues(alpha: 0.45),
+                onTap: () => onSoundSelected('siren'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: LullabyColors.secondaryFixed.withValues(alpha: 0.4),
+              color: colorScheme.secondaryFixed.withValues(alpha: 0.4),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
@@ -789,15 +811,18 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
                 Container(
                   width: 32,
                   height: 32,
-                  decoration: const BoxDecoration(
-                    color: LullabyColors.secondary,
+                  decoration: BoxDecoration(
+                    color: colorScheme.secondary,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.ring_volume,
-                      color: Colors.white, size: 17),
+                  child: const Icon(
+                    Icons.ring_volume,
+                    color: Colors.white,
+                    size: 17,
+                  ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -806,29 +831,24 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: LullabyColors.onSurface,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                       Text(
                         'Rings parent phone even in Silent or Sleep focus',
                         style: TextStyle(
                           fontSize: 11,
-                          color: LullabyColors.onSurfaceVariant,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
                 ),
-                Transform.scale(
-                  scale: 0.85,
-                  child: Switch(
-                    value: _emergencyBreakthrough,
-                    activeTrackColor: LullabyColors.secondary,
-                    thumbColor: WidgetStateProperty.all(
-                        LullabyColors.surfaceContainerLowest),
-                    onChanged: (v) =>
-                        setState(() => _emergencyBreakthrough = v),
-                  ),
+                const SizedBox(width: 8),
+                AdaptiveSwitch(
+                  value: emergencyBreakthrough,
+                  activeColor: colorScheme.secondary,
+                  onChanged: onBreakthroughChanged,
                 ),
               ],
             ),
@@ -837,95 +857,167 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
       ),
     );
   }
+}
 
-  Widget _buildRecentEventsCard() {
+class _SoundOptionTile extends StatelessWidget {
+  const _SoundOptionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.accentColor,
+    required this.selectedBg,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool selected;
+  final Color accentColor;
+  final Color selectedBg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? selectedBg : colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? accentColor : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(icon, color: accentColor, size: 18),
+                Icon(
+                  selected
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  color: accentColor,
+                  size: 16,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurface,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 10,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentGuardEventsCard extends StatelessWidget {
+  const _RecentGuardEventsCard({
+    required this.events,
+    required this.sortOrder,
+  });
+
+  final List<_GuardEventEntry> events;
+  final AlarmLogSortOrder sortOrder;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final sortText =
+        sortOrder == AlarmLogSortOrder.newest ? 'Newest' : 'Priority';
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Row(
             children: [
-              Row(
-                children: [
-                  Icon(Icons.history_toggle_off,
-                      color: LullabyColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Recent Guard Events',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: LullabyColors.onSurface,
-                    ),
+              Icon(
+                Icons.history_toggle_off,
+                color: colorScheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Recent Guard Events',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
                   ),
-                ],
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               Text(
-                'Past 24 Hours',
+                '24h • $sortText',
                 style: TextStyle(
                   fontSize: 11,
-                  color: LullabyColors.onSurfaceVariant,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
-          // Event 1
-          _buildGuardLogItem(
-            icon: Icons.sync,
-            iconBg: LullabyColors.primaryFixed.withValues(alpha: 0.6),
-            iconColor: LullabyColors.primary,
-            title: 'Rollover Alert',
-            time: '03:24 AM',
-            detail:
-                'Leo moved from back to side. Settled naturally within 12 seconds.',
-            status: 'Resolved automatically • Safe posture',
-            statusColor: LullabyColors.primary,
-          ),
-          const SizedBox(height: 10),
-          // Event 2
-          _buildGuardLogItem(
-            icon: Icons.graphic_eq,
-            iconBg: LullabyColors.secondaryFixed.withValues(alpha: 0.6),
-            iconColor: LullabyColors.secondary,
-            title: 'Sound Threshold (68 dB)',
-            time: 'Yesterday 23:10 PM',
-            detail: 'Mild fussing detected after pacifier dropped.',
-            status: 'Sound lasted 18s • White noise auto-resumed',
-            statusColor: LullabyColors.secondary,
-          ),
+          for (int i = 0; i < events.length; i++) ...[
+            _GuardLogItem(entry: events[i]),
+            if (i < events.length - 1) const SizedBox(height: 10),
+          ],
         ],
       ),
     );
   }
+}
 
-  Widget _buildGuardLogItem({
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required String title,
-    required String time,
-    required String detail,
-    required String status,
-    required Color statusColor,
-  }) {
+class _GuardLogItem extends StatelessWidget {
+  const _GuardLogItem({required this.entry});
+
+  final _GuardEventEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final accent =
+        entry.isHighPriority ? colorScheme.secondary : colorScheme.primary;
+    final bg = (entry.isHighPriority
+            ? colorScheme.secondaryFixed
+            : colorScheme.primaryFixed)
+        .withValues(alpha: 0.6);
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLow,
+        color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
@@ -934,11 +1026,8 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
           Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(
-              color: iconBg,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: iconColor, size: 18),
+            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+            child: Icon(entry.icon, color: accent, size: 18),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -946,40 +1035,43 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: LullabyColors.onSurface,
+                    Expanded(
+                      child: Text(
+                        entry.title,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.onSurface,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    const SizedBox(width: 6),
                     Text(
-                      time,
-                      style: const TextStyle(
+                      entry.time,
+                      style: TextStyle(
                         fontSize: 11,
-                        color: LullabyColors.onSurfaceVariant,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  detail,
-                  style: const TextStyle(
+                  entry.detail,
+                  style: TextStyle(
                     fontSize: 11,
-                    color: LullabyColors.onSurfaceVariant,
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  status,
+                  entry.status,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
-                    color: statusColor,
+                    color: accent,
                   ),
                 ),
               ],
@@ -992,6 +1084,14 @@ class _MotionAlarmScreenState extends State<MotionAlarmScreen> {
 }
 
 class _CribBoundaryPainter extends CustomPainter {
+  const _CribBoundaryPainter({
+    required this.accentColor,
+    required this.anchorFill,
+  });
+
+  final Color accentColor;
+  final Color anchorFill;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -1009,22 +1109,21 @@ class _CribBoundaryPainter extends CustomPainter {
       ..lineTo(p4.dx, p4.dy)
       ..close();
 
-    // Fill
-    final fillPaint = Paint()
-      ..color = LullabyColors.primary.withValues(alpha: 0.22)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(polyPath, fillPaint);
+    canvas.drawPath(
+      polyPath,
+      Paint()
+        ..color = accentColor.withValues(alpha: 0.22)
+        ..style = PaintingStyle.fill,
+    );
 
-    // Dashed perimeter
     final strokePaint = Paint()
-      ..color = LullabyColors.primary
+      ..color = accentColor
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke;
     _drawDashedPolygon(canvas, [p1, p2, p3, p4], strokePaint);
 
-    // Corner control anchors
     for (final p in [p1, p2, p3, p4]) {
-      canvas.drawCircle(p, 5, Paint()..color = LullabyColors.surface);
+      canvas.drawCircle(p, 5, Paint()..color = anchorFill);
       canvas.drawCircle(p, 5, strokePaint);
     }
   }
@@ -1039,8 +1138,8 @@ class _CribBoundaryPainter extends CustomPainter {
 
   void _drawDashedLine(Canvas canvas, Offset p1, Offset p2, Paint paint) {
     final distance = (p2 - p1).distance;
-    final dashLength = 5.0;
-    final dashSpace = 4.0;
+    const dashLength = 5.0;
+    const dashSpace = 4.0;
     double current = 0;
     final normal = (p2 - p1) / distance;
 
@@ -1055,5 +1154,7 @@ class _CribBoundaryPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _CribBoundaryPainter oldDelegate) =>
+      oldDelegate.accentColor != accentColor ||
+      oldDelegate.anchorFill != anchorFill;
 }

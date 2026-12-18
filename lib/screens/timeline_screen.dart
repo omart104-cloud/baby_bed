@@ -1,23 +1,113 @@
+import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import '../widgets/responsive_layout.dart';
 
-class TimelineScreen extends StatefulWidget {
-  const TimelineScreen({super.key});
+enum TimelineSortOrder { newest, oldest }
 
-  @override
-  State<TimelineScreen> createState() => _TimelineScreenState();
+class _TimelineEvent {
+  const _TimelineEvent({
+    required this.id,
+    required this.sortOrderWeight,
+    required this.category,
+    required this.time,
+    required this.badge,
+    required this.title,
+    required this.subtitle,
+    required this.trailingLabel,
+    required this.icon,
+    this.hasVideoClip = false,
+    this.tags = const [],
+  });
+
+  final String id;
+  final int sortOrderWeight;
+  final String category; // 'motion', 'sound', 'temp'
+  final String time;
+  final String badge;
+  final String title;
+  final String subtitle;
+  final String trailingLabel;
+  final IconData icon;
+  final bool hasVideoClip;
+  final List<String> tags;
 }
 
-class _TimelineScreenState extends State<TimelineScreen> {
-  int _selectedDayIndex = 2; // 0: Tue, Oct 22, 1: Yesterday, 2: Today
-  double _scrubPercent = 14.2; // ~03:25 AM
-  bool _isPlaying = false;
-  String _activeFilter = 'all'; // 'all', 'motion', 'sound', 'temp'
+class TimelineScreen extends StatefulWidget {
+  const TimelineScreen({
+    super.key,
+    this.sortOrder = TimelineSortOrder.newest,
+    this.activeFilter = 'all',
+    this.onFilterChanged,
+  });
 
-  final List<String> _days = [
+  final TimelineSortOrder sortOrder;
+  final String activeFilter;
+  final ValueChanged<String>? onFilterChanged;
+
+  @override
+  State<TimelineScreen> createState() => TimelineScreenState();
+}
+
+class TimelineScreenState extends State<TimelineScreen> {
+  int _selectedDayIndex = 2;
+  double _scrubPercent = 14.2;
+  bool _isPlaying = false;
+
+  static const List<String> _days = ['Oct 22', 'Yesterday', 'Today'];
+  static const List<String> _dayFullNames = [
     'Tue, Oct 22',
     'Yesterday, Oct 23',
     'Today, Oct 24',
+  ];
+
+  static const List<_TimelineEvent> _allEvents = [
+    _TimelineEvent(
+      id: 'motion_1',
+      sortOrderWeight: 4,
+      category: 'motion',
+      time: '03:24 AM',
+      badge: 'Motion',
+      title: 'Baby Rolled to Side',
+      subtitle: 'Motion detected in crib center • Settled in 40s',
+      trailingLabel: '30s Clip',
+      icon: Icons.transfer_within_a_station,
+      hasVideoClip: true,
+    ),
+    _TimelineEvent(
+      id: 'sound_1',
+      sortOrderWeight: 3,
+      category: 'sound',
+      time: '01:15 AM',
+      badge: 'Sound • 48 dB',
+      title: 'Mild Stir & Sigh',
+      subtitle: 'Brief sleep vocalization detected, settled without crying',
+      trailingLabel: '',
+      icon: Icons.mic,
+      tags: ['Skin Temp: 36.8°C', 'Ambient noise 32 dB'],
+    ),
+    _TimelineEvent(
+      id: 'sleep_1',
+      sortOrderWeight: 2,
+      category: 'motion',
+      time: '22:30 PM',
+      badge: 'Sleep Onset',
+      title: 'Fell Asleep in Crib',
+      subtitle: 'Smart sensor registered regular breathing (26 rpm)',
+      trailingLabel: 'Sleep Start',
+      icon: Icons.bedtime,
+    ),
+    _TimelineEvent(
+      id: 'routine_1',
+      sortOrderWeight: 1,
+      category: 'temp',
+      time: '19:45 PM',
+      badge: 'Temp & Routine',
+      title: 'Bedtime Routine Initiated',
+      subtitle: 'Parent entered room • White noise activated • 21.4°C',
+      trailingLabel: '',
+      icon: Icons.family_restroom,
+      tags: ['Track: Brahms Lullaby (Vol 25%)'],
+    ),
   ];
 
   String _formatScrubTime(double percent) {
@@ -27,118 +117,180 @@ class _TimelineScreenState extends State<TimelineScreen> {
     final ampm = hours >= 12 ? 'PM' : 'AM';
     hours = hours % 12;
     if (hours == 0) hours = 12;
-    final formattedMin = minutes.toString().padLeft(2, '0');
-    final formattedHr = hours.toString().padLeft(2, '0');
-    return '$formattedHr:$formattedMin $ampm';
+    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')} $ampm';
   }
 
-  void _showCalendarPicker() async {
-    final DateTime? picked = await showDatePicker(
+  Future<void> openCalendarPicker() async {
+    final picked = await AdaptiveDatePicker.show(
       context: context,
       initialDate: DateTime.now(),
       firstDate: DateTime(2025),
       lastDate: DateTime.now(),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: LullabyColors.primary,
-              onPrimary: Colors.white,
-              surface: LullabyColors.surfaceContainerLowest,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
-    if (picked != null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Loaded records for ${picked.month}/${picked.day}'),
-          backgroundColor: LullabyColors.primary,
-        ),
+    if (picked != null && mounted) {
+      AdaptiveSnackBar.show(
+        context,
+        message: 'Loaded records for ${picked.month}/${picked.day}',
+        type: AdaptiveSnackBarType.success,
       );
     }
+  }
+
+  List<_TimelineEvent> get _filteredAndSortedEvents {
+    final filtered = _allEvents.where((e) {
+      if (widget.activeFilter == 'all') return true;
+      return e.category == widget.activeFilter;
+    }).toList();
+
+    filtered.sort((a, b) => widget.sortOrder == TimelineSortOrder.newest
+        ? b.sortOrderWeight.compareTo(a.sortOrderWeight)
+        : a.sortOrderWeight.compareTo(b.sortOrderWeight));
+    return filtered;
   }
 
   @override
   Widget build(BuildContext context) {
     final currentScrubTime = _formatScrubTime(_scrubPercent);
+    final events = _filteredAndSortedEvents;
 
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    return ResponsiveScrollBody(
       children: [
-        // Day Selection Section
-        _buildDaySelectionHeader(),
+        _DaySelectionHeader(
+          dayTitle: _dayFullNames[_selectedDayIndex],
+          selectedDayIndex: _selectedDayIndex,
+          dayLabels: _days,
+          onDayChanged: (i) => setState(() => _selectedDayIndex = i),
+          onPickCalendar: openCalendarPicker,
+        ),
         const SizedBox(height: 16),
-
-        // Scrubbable Video History Visualizer & Preview
-        _buildVideoPreviewCard(currentScrubTime),
+        _VideoPreviewCard(
+          currentScrubTime: currentScrubTime,
+          isPlaying: _isPlaying,
+          onTogglePlay: () => setState(() => _isPlaying = !_isPlaying),
+          onShare: () => AdaptiveSnackBar.show(
+            context,
+            message: 'Exporting clip link...',
+            type: AdaptiveSnackBarType.info,
+          ),
+          onDownload: () => AdaptiveSnackBar.show(
+            context,
+            message: 'Saving snapshot to album',
+            type: AdaptiveSnackBarType.success,
+          ),
+        ),
+        const SizedBox(height: 16),
+        _ScrubberCard(
+          currentScrubTime: currentScrubTime,
+          scrubPercent: _scrubPercent,
+          onScrubChanged: (v) => setState(() => _scrubPercent = v),
+        ),
         const SizedBox(height: 18),
-
-        // 24-Hour Scrubber Bar & Legend
-        _buildScrubberBar(currentScrubTime),
-        const SizedBox(height: 20),
-
-        // Logged Highlights & Filters
-        _buildHighlightsHeader(),
+        _HighlightsHeader(
+          eventCount: events.length,
+          activeFilter: widget.activeFilter,
+          sortOrder: widget.sortOrder,
+          onFilterChanged: (key) => widget.onFilterChanged?.call(key),
+        ),
         const SizedBox(height: 12),
-
-        // Event Log Feed
-        _buildEventFeed(),
-        const SizedBox(height: 18),
-
-        // Collaborative Pediatrician / Partner Share Action Drawer
-        _buildPediatricianShareDrawer(),
-        const SizedBox(height: 24),
+        for (final event in events) ...[
+          _EventCard(
+            event: event,
+            onNotify: (msg) => AdaptiveSnackBar.show(
+              context,
+              message: msg,
+              type: AdaptiveSnackBarType.info,
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 8),
+        _PediatricianShareCard(
+          onDownload: () => AdaptiveSnackBar.show(
+            context,
+            message: 'Downloading 24h Sleep Log PDF...',
+            type: AdaptiveSnackBarType.info,
+          ),
+          onShare: () => AdaptiveSnackBar.show(
+            context,
+            message: 'Sharing Report with Partner...',
+            type: AdaptiveSnackBarType.success,
+          ),
+        ),
       ],
     );
   }
+}
 
-  Widget _buildDaySelectionHeader() {
+class _DaySelectionHeader extends StatelessWidget {
+  const _DaySelectionHeader({
+    required this.dayTitle,
+    required this.selectedDayIndex,
+    required this.dayLabels,
+    required this.onDayChanged,
+    required this.onPickCalendar,
+  });
+
+  final String dayTitle;
+  final int selectedDayIndex;
+  final List<String> dayLabels;
+  final ValueChanged<int> onDayChanged;
+  final VoidCallback onPickCalendar;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'BABY LEO\'S DAY',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: LullabyColors.tertiary,
-                    letterSpacing: 0.8,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'BABY LEO\'S DAY',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.tertiary,
+                      letterSpacing: 0.8,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _days[_selectedDayIndex],
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: LullabyColors.onSurface,
+                  const SizedBox(height: 2),
+                  Text(
+                    dayTitle,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
             ElevatedButton.icon(
-              onPressed: _showCalendarPicker,
+              onPressed: onPickCalendar,
               style: ElevatedButton.styleFrom(
-                backgroundColor: LullabyColors.surfaceContainerHigh,
-                foregroundColor: LullabyColors.onSurface,
+                backgroundColor: colorScheme.surfaceContainerHigh,
+                foregroundColor: colorScheme.onSurface,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
-              icon: const Icon(Icons.calendar_month,
-                  color: LullabyColors.primary, size: 17),
+              icon: Icon(
+                Icons.calendar_month,
+                color: colorScheme.primary,
+                size: 17,
+              ),
               label: const Text(
                 'Calendar',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -147,185 +299,135 @@ class _TimelineScreenState extends State<TimelineScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        // Day Pills
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: List.generate(_days.length, (index) {
-              final isSelected = _selectedDayIndex == index;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: InkWell(
-                  onTap: () => setState(() => _selectedDayIndex = index),
-                  borderRadius: BorderRadius.circular(24),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? LullabyColors.primary
-                          : LullabyColors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(24),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: LullabyColors.primary
-                                    .withValues(alpha: 0.25),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              )
-                            ]
-                          : null,
-                    ),
-                    child: Row(
-                      children: [
-                        if (isSelected) ...[
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: LullabyColors.primaryFixed,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Text(
-                          _days[index],
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.white
-                                : LullabyColors.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
+        AdaptiveSegmentedControl(
+          labels: dayLabels,
+          selectedIndex: selectedDayIndex,
+          color: colorScheme.primary,
+          onValueChanged: onDayChanged,
         ),
       ],
     );
   }
+}
 
-  Widget _buildVideoPreviewCard(String currentScrubTime) {
+class _VideoPreviewCard extends StatelessWidget {
+  const _VideoPreviewCard({
+    required this.currentScrubTime,
+    required this.isPlaying,
+    required this.onTogglePlay,
+    required this.onShare,
+    required this.onDownload,
+  });
+
+  final String currentScrubTime;
+  final bool isPlaying;
+  final VoidCallback onTogglePlay;
+  final VoidCallback onShare;
+  final VoidCallback onDownload;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final viewportHeight = MediaQuery.sizeOf(context).height;
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         children: [
-          // Player Card Header
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryFixed.withValues(alpha: 0.6),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.videocam_rounded,
+                  color: colorScheme.primary,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        color: LullabyColors.primaryFixed.withValues(alpha: 0.6),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.videocam_rounded,
-                          color: LullabyColors.primary, size: 19),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            '$currentScrubTime Night Vision',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: LullabyColors.onSurface,
-                            ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '$currentScrubTime Night Vision',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
                           ),
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: LullabyColors.secondaryFixed
-                                  .withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Text(
-                              'Infrared HD',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: LullabyColors.onSecondaryFixedVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Text(
-                        'Clip duration: 0:45s • Movement onset',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: LullabyColors.tertiary,
                         ),
-                      ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryFixed.withValues(
+                              alpha: 0.6,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'Infrared HD',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: colorScheme.onSecondaryFixedVariant,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ],
+                    Text(
+                      'Clip duration: 0:45s • Movement onset',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.tertiary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
-            ),
-              Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.ios_share,
-                        size: 18, color: LullabyColors.onSurfaceVariant),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Exporting clip link...')),
-                      );
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.download,
-                        size: 18, color: LullabyColors.onSurfaceVariant),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Saving snapshot to album')),
-                      );
-                    },
-                  ),
-                ],
+              IconButton(
+                icon: Icon(
+                  Icons.ios_share,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onPressed: onShare,
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.download,
+                  size: 18,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                onPressed: onDownload,
               ),
             ],
           ),
           const SizedBox(height: 12),
-
-          // Mini Video Preview Window
           Container(
-            height: 190,
+            height: (viewportHeight * 0.28).clamp(160.0, 260.0),
             width: double.infinity,
             decoration: BoxDecoration(
-              color: LullabyColors.inverseSurface,
+              color: colorScheme.inverseSurface,
               borderRadius: BorderRadius.circular(18),
             ),
             clipBehavior: Clip.antiAlias,
@@ -336,30 +438,36 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   'https://lh3.googleusercontent.com/aida-public/AB6AXuDUnhyjm1cBsb4N_TT4VXlHtFrPOOz9x9CqnA0HOh3n4VYYzSEUpi_sce5IVhNLQITlvaTXLF7ydTVFNjvW55Y2lbu36YEcUGTebLixgUDO-n98Yy6AezL78Ld2aqhUue8RVu5uIlW_LK_ycZHaHvGQdALlY3yOGNkUFWP4kSYaOgItXmjcmeDYuzIrH4v91nIC58QwOqLnHByYXsouipafj9LV6z4qLKn2VLlYW2V2u8GzBEONGu8',
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) => Container(
-                    color: const Color(0xFF262C29),
+                    color: colorScheme.inverseSurface,
                     child: const Center(
-                      child: Icon(Icons.bedtime, color: Colors.white54, size: 48),
+                      child: Icon(
+                        Icons.bedtime,
+                        color: Colors.white54,
+                        size: 48,
+                      ),
                     ),
                   ),
                 ),
-                // Overlaid badges
                 Positioned(
                   top: 10,
                   left: 10,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
                           width: 6,
                           height: 6,
-                          decoration: const BoxDecoration(
-                            color: LullabyColors.secondaryFixed,
+                          decoration: BoxDecoration(
+                            color: colorScheme.secondaryFixed,
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -381,12 +489,15 @@ class _TimelineScreenState extends State<TimelineScreen> {
                   right: 10,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 4),
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(Icons.air, color: Colors.white, size: 12),
                         SizedBox(width: 4),
@@ -402,10 +513,9 @@ class _TimelineScreenState extends State<TimelineScreen> {
                     ),
                   ),
                 ),
-                // Center Play Button
                 Center(
                   child: InkWell(
-                    onTap: () => setState(() => _isPlaying = !_isPlaying),
+                    onTap: onTogglePlay,
                     borderRadius: BorderRadius.circular(30),
                     child: Container(
                       width: 52,
@@ -413,55 +523,52 @@ class _TimelineScreenState extends State<TimelineScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.85),
                         shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 10,
-                          ),
-                        ],
                       ),
                       child: Icon(
-                        _isPlaying ? Icons.pause : Icons.play_arrow_rounded,
-                        color: LullabyColors.primary,
+                        isPlaying ? Icons.pause : Icons.play_arrow_rounded,
+                        color: colorScheme.primary,
                         size: 32,
                       ),
                     ),
                   ),
                 ),
-                // Bottom Sparkle / Tag
                 Positioned(
                   bottom: 10,
                   left: 10,
                   right: 10,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 6),
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Icon(Icons.nights_stay,
-                                color: LullabyColors.primaryFixed, size: 14),
-                            SizedBox(width: 6),
-                            Text(
-                              'Baby peacefully repositioned to side',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                        Icon(
+                          Icons.nights_stay,
+                          color: colorScheme.primaryFixed,
+                          size: 14,
                         ),
+                        const SizedBox(width: 6),
+                        const Expanded(
+                          child: Text(
+                            'Baby peacefully repositioned to side',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         Text(
                           '1080p IR',
                           style: TextStyle(
-                            color: LullabyColors.primaryFixed,
+                            color: colorScheme.primaryFixed,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
@@ -477,243 +584,280 @@ class _TimelineScreenState extends State<TimelineScreen> {
       ),
     );
   }
+}
 
-  Widget _buildScrubberBar(String currentScrubTime) {
+class _ScrubberCard extends StatelessWidget {
+  const _ScrubberCard({
+    required this.currentScrubTime,
+    required this.scrubPercent,
+    required this.onScrubChanged,
+  });
+
+  final String currentScrubTime;
+  final double scrubPercent;
+  final ValueChanged<double> onScrubChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: LullabyColors.surfaceContainerLowest,
+        color: colorScheme.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              const Row(
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.bedtime, size: 13, color: LullabyColors.tertiary),
-                  SizedBox(width: 4),
-                  Text('00:00 (Night)',
-                      style: TextStyle(fontSize: 11, color: LullabyColors.tertiary)),
+                  Icon(Icons.bedtime, size: 13, color: colorScheme.tertiary),
+                  const SizedBox(width: 4),
+                  Text(
+                    '00:00 (Night)',
+                    style: TextStyle(fontSize: 11, color: colorScheme.tertiary),
+                  ),
                 ],
               ),
               Text(
-                'Current Scrub: $currentScrubTime',
-                style: const TextStyle(
+                'Scrub: $currentScrubTime',
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: LullabyColors.primary,
+                  color: colorScheme.primary,
                 ),
               ),
-              const Row(
+              Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.wb_sunny, size: 13, color: LullabyColors.tertiary),
-                  SizedBox(width: 4),
-                  Text('23:59 (Today)',
-                      style: TextStyle(fontSize: 11, color: LullabyColors.tertiary)),
+                  Icon(Icons.wb_sunny, size: 13, color: colorScheme.tertiary),
+                  const SizedBox(width: 4),
+                  Text(
+                    '23:59 (Today)',
+                    style: TextStyle(fontSize: 11, color: colorScheme.tertiary),
+                  ),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 10),
-
-          // Colored segments track bar
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
             child: SizedBox(
               height: 20,
               child: Row(
                 children: [
-                  // Sleep 00:00 - 03:20 (28%)
                   Expanded(
                     flex: 28,
                     child: Container(
-                      color: LullabyColors.primaryFixedDim.withValues(alpha: 0.7),
+                      color: colorScheme.primaryFixedDim.withValues(alpha: 0.7),
                     ),
                   ),
-                  // Motion 03:24 (4%)
                   Expanded(
                     flex: 4,
-                    child: Container(
-                      color: LullabyColors.secondaryContainer,
-                    ),
+                    child: Container(color: colorScheme.secondaryContainer),
                   ),
-                  // Sleep 03:40 - 06:30 (22%)
                   Expanded(
                     flex: 22,
                     child: Container(
-                      color: LullabyColors.primaryFixedDim.withValues(alpha: 0.6),
+                      color: colorScheme.primaryFixedDim.withValues(alpha: 0.6),
                     ),
                   ),
-                  // Feeding 06:30 - 07:15 (8%)
                   Expanded(
                     flex: 8,
-                    child: Container(
-                      color: LullabyColors.tertiaryFixed,
-                    ),
+                    child: Container(color: colorScheme.tertiaryFixed),
                   ),
-                  // Play 07:15 - 10:00 (15%)
                   Expanded(
                     flex: 15,
-                    child: Container(
-                      color: LullabyColors.surfaceContainerHighest,
-                    ),
+                    child: Container(color: colorScheme.surfaceContainerHighest),
                   ),
-                  // Cry event (3%)
                   Expanded(
                     flex: 3,
-                    child: Container(
-                      color: LullabyColors.errorContainer,
-                    ),
+                    child: Container(color: colorScheme.errorContainer),
                   ),
-                  // Nap (12%)
                   Expanded(
                     flex: 12,
                     child: Container(
-                      color: LullabyColors.primaryFixedDim.withValues(alpha: 0.8),
+                      color: colorScheme.primaryFixedDim.withValues(alpha: 0.8),
                     ),
                   ),
-                  // Rest of day (8%)
                   Expanded(
                     flex: 8,
-                    child: Container(
-                      color: LullabyColors.surfaceContainerHigh,
-                    ),
+                    child: Container(color: colorScheme.surfaceContainerHigh),
                   ),
                 ],
               ),
             ),
           ),
-
-          // Interactive Scrub Slider
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              activeTrackColor: LullabyColors.primary,
-              inactiveTrackColor: Colors.transparent,
-              thumbColor: LullabyColors.primary,
-              trackHeight: 2,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-            ),
-            child: Slider(
-              value: _scrubPercent,
-              min: 0.0,
-              max: 100.0,
-              onChanged: (val) {
-                setState(() => _scrubPercent = val);
-              },
-            ),
+          AdaptiveSlider(
+            value: scrubPercent,
+            min: 0.0,
+            max: 100.0,
+            activeColor: colorScheme.primary,
+            onChanged: onScrubChanged,
           ),
-
-          // Color Legend
           Wrap(
             spacing: 12,
             runSpacing: 6,
             children: [
-              _buildLegendItem('Sleep', LullabyColors.primaryFixedDim),
-              _buildLegendItem('Movement', LullabyColors.secondaryContainer),
-              _buildLegendItem('Cry & Sound', LullabyColors.errorContainer),
-              _buildLegendItem('Feed / Care', LullabyColors.tertiaryFixed),
+              _LegendDot(label: 'Sleep', color: colorScheme.primaryFixedDim),
+              _LegendDot(label: 'Movement', color: colorScheme.secondaryContainer),
+              _LegendDot(label: 'Cry & Sound', color: colorScheme.errorContainer),
+              _LegendDot(label: 'Feed / Care', color: colorScheme.tertiaryFixed),
             ],
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _buildLegendItem(String title, Color color) {
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
           width: 8,
           height: 8,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
         Text(
-          title,
-          style: const TextStyle(
+          label,
+          style: TextStyle(
             fontSize: 11,
-            color: LullabyColors.onSurfaceVariant,
+            color: colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w500,
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildHighlightsHeader() {
+class _HighlightsHeader extends StatelessWidget {
+  const _HighlightsHeader({
+    required this.eventCount,
+    required this.activeFilter,
+    required this.sortOrder,
+    required this.onFilterChanged,
+  });
+
+  final int eventCount;
+  final String activeFilter;
+  final TimelineSortOrder sortOrder;
+  final ValueChanged<String> onFilterChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final sortLabel =
+        sortOrder == TimelineSortOrder.newest ? 'Newest' : 'Oldest';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Logged Highlights',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: LullabyColors.onSurface,
+            Flexible(
+              child: Text(
+                'Logged Highlights',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurface,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
+            const SizedBox(width: 8),
             Text(
-              '14 events detected',
-              style: TextStyle(
-                fontSize: 12,
-                color: LullabyColors.tertiary,
-              ),
+              '$eventCount events • $sortLabel',
+              style: TextStyle(fontSize: 12, color: colorScheme.tertiary),
             ),
           ],
         ),
         const SizedBox(height: 10),
-        // Filter pills
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _buildFilterPill('All Events', 'all'),
+              _FilterChipPill(
+                label: 'All Events',
+                selected: activeFilter == 'all',
+                onTap: () => onFilterChanged('all'),
+              ),
               const SizedBox(width: 8),
-              _buildFilterPill('Motion Only', 'motion'),
+              _FilterChipPill(
+                label: 'Motion Only',
+                selected: activeFilter == 'motion',
+                onTap: () => onFilterChanged('motion'),
+              ),
               const SizedBox(width: 8),
-              _buildFilterPill('Crying & Sounds', 'sound'),
+              _FilterChipPill(
+                label: 'Crying & Sounds',
+                selected: activeFilter == 'sound',
+                onTap: () => onFilterChanged('sound'),
+              ),
               const SizedBox(width: 8),
-              _buildFilterPill('Temp Alerts', 'temp'),
+              _FilterChipPill(
+                label: 'Temp & Routine',
+                selected: activeFilter == 'temp',
+                onTap: () => onFilterChanged('temp'),
+              ),
             ],
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildFilterPill(String title, String key) {
-    final isSelected = _activeFilter == key;
+class _FilterChipPill extends StatelessWidget {
+  const _FilterChipPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return InkWell(
-      onTap: () => setState(() => _activeFilter = key),
+      onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
         decoration: BoxDecoration(
-          color: isSelected ? LullabyColors.onSurface : LullabyColors.surfaceContainer,
+          color: selected ? colorScheme.onSurface : colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
-          title,
+          label,
           style: TextStyle(
-            color: isSelected ? LullabyColors.surface : LullabyColors.onSurfaceVariant,
+            color: selected
+                ? colorScheme.surface
+                : colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w600,
             fontSize: 12,
           ),
@@ -721,559 +865,234 @@ class _TimelineScreenState extends State<TimelineScreen> {
       ),
     );
   }
+}
 
-  Widget _buildEventFeed() {
-    final List<Widget> cards = [];
+class _EventCard extends StatelessWidget {
+  const _EventCard({required this.event, required this.onNotify});
 
-    // Card 1: Motion
-    if (_activeFilter == 'all' || _activeFilter == 'motion') {
-      cards.add(
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: LullabyColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  final _TimelineEvent event;
+  final ValueChanged<String> onNotify;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isSound = event.category == 'sound';
+    final isMotion = event.category == 'motion';
+    final bgColor = isSound
+        ? colorScheme.errorContainer.withValues(alpha: 0.7)
+        : (isMotion ? colorScheme.secondaryFixed : colorScheme.tertiaryFixed);
+    final iconColor = isSound
+        ? colorScheme.onErrorContainer
+        : (isMotion ? colorScheme.onSecondaryFixed : colorScheme.onTertiaryFixed);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            color: LullabyColors.secondaryFixed,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.transfer_within_a_station,
-                              color: LullabyColors.onSecondaryFixed, size: 20),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Text(
-                                    '03:24 AM',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: LullabyColors.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: LullabyColors.secondaryFixed
-                                          .withValues(alpha: 0.6),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: const Text(
-                                      'Motion',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: LullabyColors.onSecondaryFixedVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Text(
-                                'Baby Rolled to Side',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: LullabyColors.onSurface,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const Text(
-                                'Motion detected in crib center • Settled in 40s',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: LullabyColors.tertiary,
-                                ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text('30s Clip',
-                      style: TextStyle(
-                          fontSize: 11, color: LullabyColors.tertiary)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              // Thumbnail preview & action
               Container(
-                padding: const EdgeInsets.all(8),
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: LullabyColors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(14),
+                  color: bgColor,
+                  shape: BoxShape.circle,
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.network(
-                            'https://lh3.googleusercontent.com/aida-public/AB6AXuCJJwGtFHZmWK7wp-EAh20uM0hMZfOakhcXEfWsFmYoYzqTD0iMzNMINyb29ZIIcwVeKr8xCL1BDsHZXJ6kt7jlZbcnQuz8J8xRaxR1NrN8nu1P-jLMXtfrHDPO7pZvVDbjrFSFojoq6r4rvW9Vk6tCApnOx_W361SgVHdUDUFIkrbe8r0fr3ZJ7YhA1nytsShxfuv29w3ZqInE0YFCJ2jxwzTVNtydVtfBOI3nyVI3dqJ0SgQq8eU',
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) => Container(
-                              color: Colors.black54,
-                              child: const Icon(Icons.nightlight, color: Colors.white, size: 24),
-                            ),
-                          ),
-                          const Center(
-                            child: Icon(Icons.play_circle_fill,
-                                color: Colors.white, size: 24),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Auto-Recorded HD Clip',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: LullabyColors.onSurface,
-                            ),
-                          ),
-                          const Text(
-                            'Room: 21.4°C • Stable breathing',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: LullabyColors.tertiary,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              InkWell(
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Playing 30s event clip')),
-                                  );
-                                },
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.smart_display,
-                                        size: 13, color: LullabyColors.primary),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Play Clip',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: LullabyColors.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              const Text('•',
-                                  style: TextStyle(color: LullabyColors.outlineVariant)),
-                              const SizedBox(width: 10),
-                              InkWell(
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Share event clip')),
-                                  );
-                                },
-                                child: const Row(
-                                  children: [
-                                    Icon(Icons.share,
-                                        size: 13, color: LullabyColors.tertiary),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'Share',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: LullabyColors.tertiary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                child: Icon(event.icon, color: iconColor, size: 20),
               ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Card 2: Sound
-    if (_activeFilter == 'all' || _activeFilter == 'sound') {
-      cards.add(
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: LullabyColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: LullabyColors.errorContainer.withValues(alpha: 0.7),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.mic,
-                        color: LullabyColors.onErrorContainer, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              '01:15 AM',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: LullabyColors.onSurface,
-                              ),
-                            ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Sound • 48 dB',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: LullabyColors.onErrorContainer,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          'Mild Stir & Sigh',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: LullabyColors.onSurface,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'Brief sleep vocalization detected, settled without crying',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: LullabyColors.tertiary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: LullabyColors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.device_thermostat,
-                            size: 13, color: LullabyColors.primary),
-                        SizedBox(width: 4),
-                        Text('Skin Temp: 36.8°C',
-                            style: TextStyle(
-                                fontSize: 11,
-                                color: LullabyColors.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: LullabyColors.surfaceContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(Icons.graphic_eq,
-                            size: 13, color: LullabyColors.primary),
-                        SizedBox(width: 4),
-                        Text('Ambient noise 32 dB',
-                            style: TextStyle(
-                                fontSize: 11,
-                                color: LullabyColors.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Card 3: Sleep Onset
-    if (_activeFilter == 'all' || _activeFilter == 'motion') {
-      cards.add(
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: LullabyColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
+              const SizedBox(width: 12),
               Expanded(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: LullabyColors.primaryFixed,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.bedtime,
-                          color: LullabyColors.onPrimaryFixed, size: 20),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          event.time,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          event.badge,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: iconColor,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                '22:30 PM',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: LullabyColors.onSurface,
-                                ),
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'Sleep Onset',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: LullabyColors.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            'Fell Asleep in Crib',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: LullabyColors.onSurface,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            'Smart sensor registered regular breathing (26 rpm)',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: LullabyColors.tertiary,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
+                    Text(
+                      event.title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurface,
                       ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      event.subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.tertiary,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Text('Sleep Start',
-                  style: TextStyle(fontSize: 11, color: LullabyColors.tertiary)),
+              if (event.trailingLabel.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  event.trailingLabel,
+                  style: TextStyle(fontSize: 11, color: colorScheme.tertiary),
+                ),
+              ],
             ],
           ),
-        ),
-      );
-    }
-
-    // Card 4: Routine
-    if (_activeFilter == 'all' || _activeFilter == 'sound') {
-      cards.add(
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: LullabyColors.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF2A3633).withValues(alpha: 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 2),
+          if (event.hasVideoClip) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(14),
               ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+              child: Row(
                 children: [
                   Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(
-                      color: LullabyColors.tertiaryFixed,
-                      shape: BoxShape.circle,
+                    width: 68,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: Colors.black,
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.family_restroom,
-                        color: LullabyColors.onTertiaryFixed, size: 20),
+                    child: const Center(
+                      child: Icon(
+                        Icons.play_circle_fill,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Text(
+                          'Auto-Recorded HD Clip',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onSurface,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          'Room: 21.4°C • Stable breathing',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: colorScheme.tertiary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 12,
                           children: [
-                            Text(
-                              '19:45 PM',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: LullabyColors.onSurface,
+                            InkWell(
+                              onTap: () => onNotify('Playing 30s event clip'),
+                              child: Text(
+                                'Play Clip',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: colorScheme.primary,
+                                ),
                               ),
                             ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Routine',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: LullabyColors.tertiary,
+                            InkWell(
+                              onTap: () => onNotify('Share event clip'),
+                              child: Text(
+                                'Share',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: colorScheme.tertiary,
+                                ),
                               ),
                             ),
                           ],
-                        ),
-                        Text(
-                          'Bedtime Routine Initiated',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: LullabyColors.onSurface,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'Parent entered room • White noise activated',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: LullabyColors.tertiary,
-                          ),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: LullabyColors.surfaceContainer,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Text(
-                  'Track: Brahms Lullaby (Volume 25%)',
-                  style: TextStyle(
-                      fontSize: 11, color: LullabyColors.onSurfaceVariant),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: cards
-          .map((c) => Padding(padding: const EdgeInsets.only(bottom: 10), child: c))
-          .toList(),
+            ),
+          ],
+          if (event.tags.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final tag in event.tags)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      tag,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
+}
 
-  Widget _buildPediatricianShareDrawer() {
+class _PediatricianShareCard extends StatelessWidget {
+  const _PediatricianShareCard({
+    required this.onDownload,
+    required this.onShare,
+  });
+
+  final VoidCallback onDownload;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: LullabyColors.primaryFixed.withValues(alpha: 0.35),
+        color: colorScheme.primaryFixed.withValues(alpha: 0.35),
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
@@ -1283,14 +1102,18 @@ class _TimelineScreenState extends State<TimelineScreen> {
               Container(
                 width: 44,
                 height: 44,
-                decoration: const BoxDecoration(
-                  color: LullabyColors.primary,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.verified, color: Colors.white, size: 22),
+                child: const Icon(
+                  Icons.verified,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1299,14 +1122,14 @@ class _TimelineScreenState extends State<TimelineScreen> {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: LullabyColors.onSurface,
+                        color: colorScheme.onSurface,
                       ),
                     ),
                     Text(
                       'Export tonight\'s full video timeline summary or send directly to pediatrician/partner.',
                       style: TextStyle(
                         fontSize: 11,
-                        color: LullabyColors.onSurfaceVariant,
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
@@ -1315,46 +1138,41 @@ class _TimelineScreenState extends State<TimelineScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          Row(
+          ResponsiveColumns(
+            minItemWidth: 130,
+            maxColumns: 2,
+            spacing: 10,
+            runSpacing: 10,
             children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Downloading 24h Sleep Log PDF...')),
-                    );
-                  },
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: LullabyColors.onSurface,
-                    side: BorderSide.none,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+              OutlinedButton(
+                onPressed: onDownload,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: colorScheme.onSurface,
+                  side: BorderSide.none,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Text('Download Log',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                child: const Text(
+                  'Download Log',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Sharing Report with Partner...')),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: LullabyColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+              ElevatedButton(
+                onPressed: onShare,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Text('Share Report',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                child: const Text(
+                  'Share Report',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
             ],

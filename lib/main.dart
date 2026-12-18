@@ -110,7 +110,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       case 0:
         return AdaptiveAppBar(
           title: 'LullabyCare',
-          subtitle: 'Baby Leo • Sleeping soundly',
           useNativeToolbar: true,
           tintColor: colorScheme.primary,
           actions: [
@@ -172,7 +171,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       case 1:
         return AdaptiveAppBar(
           title: 'Vitals',
-          subtitle: 'Core Temp 36.9°C • Optimal',
           useNativeToolbar: true,
           tintColor: colorScheme.primary,
           actions: [
@@ -245,7 +243,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       case 2:
         return AdaptiveAppBar(
           title: 'Timeline',
-          subtitle: 'Baby Leo\'s Day',
           useNativeToolbar: true,
           tintColor: colorScheme.primary,
           actions: [
@@ -323,7 +320,6 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       default:
         return AdaptiveAppBar(
           title: 'Motion Alarm',
-          subtitle: 'Crib Security • $_activeShieldsCount Active',
           useNativeToolbar: true,
           tintColor: colorScheme.primary,
           actions: [
@@ -401,7 +397,7 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
       useFixedToolbar: true,
       useHeroBackButton: true,
       enableBlur: true,
-      minimizeBehavior: TabBarMinimizeBehavior.onScrollDown,
+      minimizeBehavior: TabBarMinimizeBehavior.never,
       body: IndexedStack(
         index: _currentIndex,
         children: screens,

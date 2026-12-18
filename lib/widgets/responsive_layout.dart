@@ -60,7 +60,7 @@ class ResponsiveScrollBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     return SafeArea(
-      top: false,
+      top: true,
       bottom: !includeBottomTabClearance,
       child: LayoutBuilder(
         builder: (context, constraints) {

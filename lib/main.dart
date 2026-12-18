@@ -8,6 +8,7 @@ import 'screens/profile_settings_screen.dart';
 import 'screens/timeline_screen.dart';
 import 'screens/vitals_screen.dart';
 import 'theme/app_theme.dart';
+import 'widgets/web_phone_frame.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,7 +52,9 @@ class LullabyCareApp extends StatelessWidget {
           ),
           child: Theme(
             data: AppTheme.theme,
-            child: child ?? const SizedBox.shrink(),
+            child: WebPhoneFrame(
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
